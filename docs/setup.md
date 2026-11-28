@@ -72,15 +72,47 @@ A name that still can't be turned into text ends a start with a message
 
 1. `--game-dir DIR`, else the `CHR_GAME_DIR` environment variable: used as
    given, with no setup.
-2. `settings.ini`'s `game_folder`, while it is still the game.
+2. `settings.ini`'s `game_folder`, while it is still the game and every data
+   file is there. A copy with a file missing is never played: the setup opens
+   on it with no PLAY, and a run no player is at fails, naming the copy and
+   what it lacks (finding 2).
 3. The folder set when the program was built (`CHR_GAME_DIR` in CMake), while
    it is the game. Packages build with it empty.
-4. The player's own `install` folder.
-5. The setup screen (the kit's): a copy the search found is offered first
-   (never taken unasked); otherwise the player finds or picks one. It is
-   copied into the install folder: staged as `install.new`, then swapped in,
-   so a failure or a cancel leaves nothing behind. The player's original
-   (folder or archive) is only read.
+4. The game's folder's `install` (below), else the player's own `install`
+   folder.
+5. The setup screen (the kit's). A first start sets up a copy the search found
+   at once; after a chosen copy went missing, the search's find is offered
+   (finding 3). Otherwise the player finds or picks one. A player's own
+   installed copy (a folder, or an Amiga disk image on disk) is played where
+   it is: nothing is copied or written into it, and `settings.ini` names it
+   (`in_place`, the kit's `Game::in_place`, the same rule for the screen's
+   words, the launcher's `--look` and the install). An archive, a disc's or
+   image's contents, or a download is copied into the game folder's
+   `install`: staged as `install.new`, then swapped in, so a failure or a
+   cancel leaves nothing behind. The player's original is only read.
+
+### The game's folder
+
+The kit's `game_location` (re-setup-kit's DESIGN.md, Where a game lives) names
+the folder the game lives in, judged by what it holds: a zip's or tarball's
+folder holding only the package's files, the Setup's folder, an AppImage's
+`<family folder>/Inception Rebuild`, or the Mac app's folder. Without one (a
+build, or a folder holding other things) the player's folder is used, as
+before. Once the original's files are in its `install`, the folder gets the
+game's mark (`rebuild-game-folder.txt`, `game=chi`, through the kit's
+`mark_game_folder`, which checks the folder itself) and the family folder is
+recorded (`battletech-root.txt`).
+
+On the first start of this version, the copy an earlier version set up in the
+player's folder's `install` (its `inception-install.txt`, while it is the copy
+in use) moves once into the game folder's `install`: a rename, or across disks
+a copy and the old one removed. `settings.ini` then names the new place. A
+copy that can't move is played where it is. Before that, a `game_folder` still
+inside one of the player's folder's earlier names (`inception-re`,
+`crescent-hawks-rebuild`, which the start had moved) is pointed at the same
+place in the folder now (finding 6). A Mac app run directly from
+`/Applications` moves into `<family folder>/Inception Rebuild` and starts
+again from there.
 
    When the search finds no copy, the screen also offers to download the
    original files from the launcher's catalog (the kit's

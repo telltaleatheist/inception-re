@@ -350,14 +350,63 @@ def smoke(executable, game=None, **more):
         user = scratch / "player"
         env = hidden_env(scratch, CHR_DATA_DIR=str(user), CHR_SETUP_PICK=str(Path(game).resolve()), **more)
         started(executable, ["--setup"], env, "--setup from the game folder")
-        if not (user / "install").is_dir() or "game_folder=" not in (user / "settings.ini").read_text():
-            raise RuntimeError("--setup copied no game into the player's folder")
+        # A player's own copy is read where it is (the kit's Game::in_place): remembered, nothing copied.
+        if (user / "install").exists() or not same_path(remembered_folder(user), game):
+            raise RuntimeError(f"--setup didn't read the game folder where it is (remembered {remembered_folder(user)})")
         env.pop("CHR_SETUP_PICK")
         shot = scratch / "start.bmp"
         started(executable, ["--map", "1", "--script", "up", "--screenshot", str(shot)], env, "a start")
         if not (user / "import.json").is_file() or not shot.is_file():
             raise RuntimeError("A start from the set-up game imported nothing or drew no frame")
-        print("Smoke: the game set up from the folder given, imported, and a frame drawn")
+        print("Smoke: the game read where it is, imported, and a frame drawn")
+
+
+def check_moved_install(executable, game):
+    """An earlier version's player, at the first start of this one from a package folder (a zip's or a tarball's, which
+    is the game's folder as it holds only the package's files): the copy that version set up in the player's folder's
+    install/ (its inception-install.txt, settings.ini naming it) moves into the package folder's install/, settings.ini
+    points there, the folder gets the game's mark, and a start plays from it. Run from a copy of the package folder, so
+    the package checked stays as it was."""
+    with tempfile.TemporaryDirectory(prefix="chi-moved-") as scratch:
+        scratch = Path(scratch)
+        user, elsewhere = scratch / "player", scratch / "elsewhere"
+        elsewhere.mkdir()
+        package = scratch / "package"
+        shutil.copytree(Path(executable).parent, package)
+        old = user / "install"
+        shutil.copytree(game, old)
+        (old / "inception-install.txt").write_text("Copied by an earlier version's setup.\n", encoding="utf-8")
+        (user / "settings.ini").write_text(f"game_folder={old}\n", encoding="utf-8")
+        shot = scratch / "start.bmp"
+        env = hidden_env(scratch, CHR_DATA_DIR=str(user))
+        result = subprocess.run([str(package / Path(executable).name), "--map", "1", "--script", "up", "--screenshot", str(shot)],
+                                cwd=elsewhere, env=env, capture_output=True, text=True, timeout=SMOKE_SECONDS)
+        log = result.stdout + result.stderr
+        moved = "setup: moved the game files from" in log and (package / "install" / "MAP1.MTP").is_file() and \
+            not old.exists() and same_path(remembered_folder(user), package / "install")
+        mark = package / "rebuild-game-folder.txt"
+        marked = mark.is_file() and "game=chi\n" in mark.read_text(encoding="utf-8")
+        if result.returncode != 0 or not shot.is_file() or not moved or not marked:
+            raise RuntimeError(f"Packaged start after the move: exit {result.returncode}, moved {moved}, marked {marked}, "
+                               f"frame {shot.is_file()}:\n" + "\n".join(log.splitlines()[-15:]))
+    print("The earlier copy in the player's folder moved once into the package folder's install/, settings.ini pointed "
+          "there, the folder marked, and a start played from it")
+
+
+def remembered_folder(user):
+    """settings.ini's game_folder in the player's folder `user`, or None."""
+    ini = Path(user) / "settings.ini"
+    if not ini.is_file():
+        return None
+    for line in ini.read_text(encoding="utf-8").splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() == "game_folder":
+            return value.strip()
+    return None
+
+
+def same_path(a, b):
+    return a is not None and b is not None and Path(a).resolve() == Path(b).resolve()
 
 
 # --- Windows ---
@@ -388,6 +437,8 @@ def package_windows(root, build, sdl, output, label, game, installer):
         source.extractall(extracted)
     check_files_record(extracted)
     smoke(extracted / f"{PROGRAM}.exe", game)
+    if game:
+        check_moved_install(extracted / f"{PROGRAM}.exe", game)  # a zip's folder: the game's folder
     write_digest(archive)
     print(f"Packaged and smoke-tested {archive}")
     if installer:
@@ -497,6 +548,8 @@ def package_linux(root, build, sdl, output, label, game, installer, tools):
     if not resolved_beside(executable, soname):
         raise RuntimeError(f"The unpacked {PROGRAM} does not load {soname} from beside it")
     smoke(executable, game)
+    if game:
+        check_moved_install(executable, game)  # a tarball's folder: the game's folder
     write_digest(archive)
     print(f"Packaged and smoke-tested {archive}")
     if installer:

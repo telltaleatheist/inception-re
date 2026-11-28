@@ -168,18 +168,17 @@ def checks(program, env, scratch, kill=True):
     yield a.clean() and a.code == 2 and not a.last.get("ok"), "break: install: not the game"
     yield tree(scratch / "empty") == [] and not (scratch / "x").exists(), "break: nothing made in the player's folder by any of these"
 
+    # A player's own installed copy is read where it is (the kit's Game::in_place): --look says so, --install agrees.
     a = run("user", ["--look", copy / "BTECH.EXE"])
-    yield a.clean() and a.code == 0 and a.last.get("ok") and a.last.get("words") and not a.last.get("in_place"), \
-        "look: the pick of BTECH.EXE (%s)" % a
+    yield a.clean() and a.code == 0 and a.last.get("ok") and a.last.get("words") and a.last.get("in_place") and \
+        a.last.get("where") and os.path.samefile(a.last["where"], copy), "look: the pick of BTECH.EXE is read in place (%s)" % a
     a = run("user", ["--install", copy])
-    install = scratch / "user" / "install"
-    yield a.clean() and a.code == 0 and a.last.get("ok") and a.last.get("summary") and \
-        a.last.get("where") and os.path.samefile(a.last["where"], install), "install: done (%s)" % a
-    yield (install / "MAP1.MTP").is_file() and tree(copy) == before, "install: copied, the original left as it was"
-    yield "game_folder=" in (scratch / "user" / "settings.ini").read_text(), "install: remembered in settings.ini"
-    yield sorted(os.listdir(scratch / "user")) == ["install", "settings.ini"], "install: nothing else left"
-    a = run("user", ["--look", install])
-    yield a.clean() and a.last.get("in_place") and a.code == 0, "look: the install itself is in place (%s)" % a
+    yield a.clean() and a.code == 0 and a.last.get("ok") and "where it is" in a.last.get("summary", "") and \
+        a.last.get("where") and os.path.samefile(a.last["where"], copy), "install: read in place (%s)" % a
+    yield tree(copy) == before, "install: nothing copied or written into the player's copy"
+    ini = (scratch / "user" / "settings.ini").read_text()
+    yield "game_folder=" + str(copy) in ini, "install: the player's copy remembered in settings.ini (%s)" % ini.strip()
+    yield sorted(os.listdir(scratch / "user")) == ["settings.ini"], "install: nothing else made (%s)" % os.listdir(scratch / "user")
 
     # Names outside ASCII, one in Windows-1252 and one in no one code page: the folders are the ones named.
     for word in ("Zo\u00eb", "\u0141 \u65e5\u672c"):
@@ -206,23 +205,27 @@ def checks(program, env, scratch, kill=True):
                 ascii(word), ascii(where or s.stdout[-200:]))
     yield sorted(os.listdir(scratch / "names")) == sorted(["Zo\u00eb", "\u0141 \u65e5\u672c"]), "names: no other folder made"
 
+    # Copies into a folder picked for the game (a player's copy picked with --folder is copied, not read in place).
     many = made_up_copy(scratch / "many", MANY)
-    a = run("stopped", ["--install", many], cancel_at="Copying")
+    into = scratch / "stopped-into" / "Inception"
+    a = run("stopped", ["--install", many, "--folder", into], cancel_at="Copying")
     yield a.clean() and a.code == 1 and a.last.get("cancelled") and not a.last.get("ok") and a.last.get("summary"), \
         "break: a cancel line on stdin stops the copy (%s)" % a
-    yield tree(scratch / "stopped") == [] and not (scratch / "stopped" / "install.new").exists(), \
+    yield tree(scratch / "stopped") == [] and not (into / "install").exists() and not (into / "install.new").exists(), \
         "break: the stop left nothing behind"
-    a = run("stopped", ["--install", many], cancel_at="")
-    yield a.clean() and a.code == 1 and a.last.get("cancelled") and tree(scratch / "stopped") == [], \
-        "break: a cancel sent at once (%s)" % a
-    a = run("gone", ["--install", many], gone_at="Copying")
-    yield (scratch / "gone" / "install" / "MAP1.MTP").is_file() and a.code == 0, \
+    a = run("stopped", ["--install", many, "--folder", into], cancel_at="")
+    yield a.clean() and a.code == 1 and a.last.get("cancelled") and tree(scratch / "stopped") == [] and \
+        not (into / "install").exists(), "break: a cancel sent at once (%s)" % a
+    gone = scratch / "gone-into" / "Inception"
+    a = run("gone", ["--install", many, "--folder", gone], gone_at="Copying")
+    yield (gone / "install" / "MAP1.MTP").is_file() and a.code == 0, \
         "break: the launcher gone in mid copy: the copy goes on (%s)" % a
     if kill:
-        a = run("killed", ["--install", many], kill_at="Copying")
-        yield not (scratch / "killed" / "install").exists(), "break: killed in mid copy: no install"
-        a = run("killed", ["--install", copy])
-        yield a.code == 0 and a.last.get("ok") and not (scratch / "killed" / "install.new").exists(), \
+        killed = scratch / "killed-into" / "Inception"
+        a = run("killed", ["--install", many, "--folder", killed], kill_at="Copying")
+        yield not (killed / "install").exists(), "break: killed in mid copy: no install"
+        a = run("killed", ["--install", copy, "--folder", killed])
+        yield a.code == 0 and a.last.get("ok") and not (killed / "install.new").exists(), \
             "break: and the next install clears up and goes in (%s)" % a
 
     # --folder: the game's own folder; one of somebody else's, and an install that isn't ours, stay as they are.
@@ -232,6 +235,9 @@ def checks(program, env, scratch, kill=True):
     yield "game=chi" in (own / "rebuild-game-folder.txt").read_text(), "folder: marked as the game's"
     a = run("user2", ["--install", copy, "--folder", own])
     yield a.code == 0 and a.last.get("ok"), "folder: our own install there is replaced"
+    a = run("user2", ["--look", own / "install"])
+    yield a.clean() and a.code == 0 and a.last.get("in_place") and os.path.samefile(a.last.get("where", "."), own / "install"), \
+        "look: an install of ours is read where it is (%s)" % a
     (own / "install" / "inception-install.txt").unlink()
     (own / "install" / "LETTER.TXT").write_text("the player's")
     a = run("user3", ["--install", copy, "--folder", own])

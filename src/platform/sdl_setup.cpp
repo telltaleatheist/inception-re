@@ -4,21 +4,28 @@
 #include "setup/versions.h"
 
 #include <rekit/archive.h>
+#include <rekit/family_root.h>
+#include <rekit/files.h>
+#include <rekit/game_folder.h>
+#include <rekit/game_location.h>
 #include <rekit/program_record.h>
 #include <rekit/sdl/pickers.h>
 #include <rekit/sdl/setup_screen.h>
 #include <rekit/sdl/setup_serve.h>
+#include <rekit/sdl/update.h>
 #include <rekit/sources.h>
 #include <rekit/status.h>
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iterator>
 
@@ -91,6 +98,145 @@ rekit::sdl::Theme theme() {
     return t;
 }
 
+rekit::InstallKind install_kind();
+
+// What stays in the game's folder across a folder update: the kit's own list (chi keeps nothing else there).
+std::vector<std::string> stay_names() { return rekit::sdl::UpdateSource().stay; }
+
+// The game's folder L (rekit::game_location, the kit's DESIGN.md "Where a game lives"), "" when none; why logged once.
+std::string game_folder() {
+    static bool said = false;
+    const rekit::InstallKind kind = install_kind();
+    const std::string self = rekit::self_path();
+    const char* appimage = std::getenv("APPIMAGE");
+    std::string program = self;
+    if (kind == rekit::InstallKind::kAppImage) program = appimage ? appimage : "";
+    else if (kind != rekit::InstallKind::kMacApp && !self.empty()) program = std::filesystem::path(self).parent_path().string();
+    const rekit::GameLocation l = rekit::game_location(program, setup::kFolderKey, setup::kFolderName, kind,
+                                                       kind == rekit::InstallKind::kWindowsSetupMachine, stay_names());
+    if (!said) std::fprintf(stderr, "setup: the game's folder: %s (%s)\n", l.folder.empty() ? "none" : l.folder.c_str(), l.why.c_str());
+    said = true;
+    return l.folder;
+}
+
+// The game's folder's install/: where the setup puts the original's files; the player's folder's install/ when there
+// is no game folder, or an AppImage's folder by that name holds other things and isn't marked as this game's.
+std::string game_install(const std::string& user) {
+    namespace fs = std::filesystem;
+    const std::string folder = game_folder();
+    if (folder.empty()) return setup::default_install(user);
+    std::error_code ec;
+    const fs::path l(folder);
+    if (install_kind() == rekit::InstallKind::kAppImage && fs::exists(l, ec) && !fs::is_empty(l, ec) &&
+        !fs::exists(l / rekit::kGameFolderMark, ec)) {
+        static bool said = false;
+        if (!said) std::fprintf(stderr, "setup: %s holds other things and is not this game's: the player's folder is used\n", folder.c_str());
+        said = true;
+        return setup::default_install(user);
+    }
+    return (l / "install").string();
+}
+
+// Once the original's files are set up in the game folder's install/: the folder marked as this game's
+// (rekit::mark_game_folder, which judges it itself) and the family root recorded when it already sits in one.
+void settle_game_folder(const std::string& install) {
+    namespace fs = std::filesystem;
+    const std::string folder = game_folder();
+    std::error_code ec;
+    if (folder.empty() || install.empty() || !fs::exists(install, ec) || !fs::equivalent(install, fs::path(folder) / "install", ec)) return;
+    std::string error;
+    if (!rekit::mark_game_folder(folder, setup::kFolderKey, stay_names(), &error))
+        std::fprintf(stderr, "setup: %s is not marked as the game's folder: %s\n", folder.c_str(), error.c_str());
+    const bool all_users = install_kind() == rekit::InstallKind::kWindowsSetupMachine;
+    if (rekit::may_record_run(folder, all_users) &&
+        !rekit::write_family_root({fs::path(folder).parent_path().string(), all_users ? "all" : "user", setup::kOriginalKey, ""}, &error))
+        std::fprintf(stderr, "setup: couldn't record the family folder: %s\n", error.c_str());
+}
+
+// settings.ini's game_folder as written, "" when unset.
+std::string game_folder_line(const std::string& user) {
+    std::ifstream in(std::filesystem::path(user) / setup::kSettingsFile);
+    std::string line, found;
+    while (std::getline(in, line)) {
+        const std::size_t start = line.find_first_not_of(" \t");
+        if (start == std::string::npos || line.compare(start, 11, "game_folder") != 0) continue;
+        const std::size_t eq = line.find_first_not_of(" \t", start + 11);
+        if (eq == std::string::npos || line[eq] != '=') continue;
+        found = line.substr(eq + 1);
+        found.erase(0, std::min(found.size(), found.find_first_not_of(" \t")));
+        while (!found.empty() && (found.back() == '\r' || found.back() == ' ' || found.back() == '\t')) found.pop_back();
+    }
+    return found;
+}
+
+// A game_folder inside one of the player's folder's earlier names (inception-re, crescent-hawks-rebuild), which
+// settle_user_folder moved: pointed at the same place in the folder now (finding 6).
+void repoint_old_user_folder(const std::string& user) {
+    namespace fs = std::filesystem;
+    const std::string at = game_folder_line(user);
+    if (at.empty()) return;
+    std::error_code ec;
+    for (const std::string& old : setup::old_folders(user)) {
+        const fs::path o = fs::path(old).lexically_normal(), g = fs::path(at).lexically_normal();
+        const fs::path rel = g.lexically_relative(o);
+        if (rel.empty() || rel.native().rfind(fs::path("..").native(), 0) == 0 || rel == ".") continue;
+        const fs::path now = fs::path(user) / rel;
+        if (!fs::exists(now, ec)) continue;
+        if (setup::remember_folder(user, now.string()))
+            std::fprintf(stderr, "setup: the game folder %s is now %s (the player's folder's earlier name)\n", at.c_str(), now.string().c_str());
+        return;
+    }
+}
+
+// The copy every earlier version set up in the player's folder's install/, moved once into the game folder's
+// install/ (the kit's DESIGN.md, Existing installs): only one our setup made (its inception-install.txt), only while
+// it is the one in use; a rename, or across disks a copy (room checked first) and the old one removed, never half
+// moved; settings.ini pointed at the new place. One that can't move is read where it is.
+void move_old_install(const std::string& user) {
+    namespace fs = std::filesystem;
+    const std::string from = setup::default_install(user), to = game_install(user);
+    std::error_code ec;
+    if (from.empty() || to == from || !fs::is_regular_file(fs::path(from) / setup::kInstallMarker, ec)) return;
+    const std::string in_use = game_folder_line(user);
+    if (!in_use.empty() && !fs::equivalent(in_use, from, ec)) return;
+    if (fs::exists(to, ec) && !fs::is_empty(to, ec)) {
+        std::fprintf(stderr, "setup: the game files stay in %s: %s is already there\n", from.c_str(), to.c_str());
+        return;
+    }
+    fs::remove(to, ec);  // an empty one
+    fs::create_directories(fs::path(to).parent_path(), ec);
+    fs::rename(from, to, ec);
+    if (ec) {  // another disk
+        const rekit::CopyResult c = rekit::copy_folder(from, to);
+        if (!c.ok) {
+            std::fprintf(stderr, "setup: the game files are read where they are, %s: %s\n", from.c_str(),
+                         c.no_space ? "not enough room to move them" : c.error.c_str());
+            return;
+        }
+        fs::remove_all(from, ec);
+        if (ec) std::fprintf(stderr, "setup: %s could not be removed after the move (%s)\n", from.c_str(), ec.message().c_str());
+    }
+    std::fprintf(stderr, "setup: moved the game files from %s into %s\n", from.c_str(), to.c_str());
+    if (!in_use.empty() && !setup::remember_folder(user, to))
+        std::fprintf(stderr, "setup: couldn't save the game folder in %s\n", setup::kSettingsFile);
+}
+
+// A player's own installed copy is read where it is (the kit's Game::in_place): a folder, or an Amiga disk image
+// on disk. An archive is copied into the game's folder. Nothing is written into the copy.
+std::string in_place(const rekit::Found& f) {
+    namespace fs = std::filesystem;
+    if (f.kind != rekit::Found::kInstall || !f.on_disk || !f.steps.empty()) return "";
+    std::error_code ec;
+    fs::path from = f.root.empty() ? fs::path(f.path) : (fs::path(f.path) / f.root).lexically_normal();
+    if (from.filename().empty()) from = from.parent_path();  // a root ending '/'
+    if (fs::is_directory(from, ec)) return from.string();
+    if (fs::is_regular_file(from, ec)) {
+        if (setup::check_install(from.string()).state != rekit::Status::kMissing) return from.string();  // a disk image
+        if (setup::check_install(from.parent_path().string()).state != rekit::Status::kMissing) return from.parent_path().string();
+    }
+    return "";
+}
+
 // This game's recipe for the kit's setup, on its screen or on the launcher's. `known`: the folders a
 // start knows besides the player's own (the remembered one, the build's), for --copies.
 rekit::sdl::Game kit_game(const std::string& user, const std::vector<std::string>& known = {}) {
@@ -105,8 +251,9 @@ rekit::sdl::Game kit_game(const std::string& user, const std::vector<std::string
     const std::string pdir = program_dir();
     g.search = [user, pdir] {
         bool s = false;
-        return setup::find_install({}, user, pdir, &s);
+        return setup::find_install({game_install(user)}, user, pdir, &s);
     };
+    g.in_place = in_place;
     g.describe = describe;
     // The Amiga's disk image, which the kit's walk can't read: offered like any copy.
     g.find = [](const std::string& path, rekit::Found* out) {
@@ -163,9 +310,15 @@ std::string run_screen(bool setup_only, bool scripted, const std::string& found,
     const rekit::sdl::Game g = kit_game(user);
     rekit::sdl::SetupOptions o;
     o.hidden = setup_unattended(scripted);
-    o.user_folder = user, o.default_out = setup::default_install(user), o.program_dir = program_dir();
-    if (searched) o.look_first = found;  // found by the search: offered, to copy in or pass over
-    else if (!found.empty()) o.in_use = found, o.play_button = !setup_only;
+    o.user_folder = user, o.default_out = game_install(user), o.program_dir = program_dir();
+    // Found by the search. A first start (no game folder chosen yet) leaves it to the kit's own first-start search,
+    // which sets that copy up at once; after a chosen folder went missing it is offered (finding 3).
+    if (searched) {
+        if (!game_folder_line(user).empty()) o.look_first = found;
+    } else if (!found.empty()) {
+        // A copy with files missing is never played from here (finding 2): no PLAY, the setup opens on it.
+        o.in_use = found, o.play_button = !setup_only && setup::check_install(found).state == rekit::Status::kReady;
+    }
     const rekit::sdl::SetupResult r = rekit::sdl::run_setup(g, theme(), o);
     *exit = r.exit;
     if (r.exit == rekit::kSetupFailed) say_error(setup_only, r.error);
@@ -188,7 +341,11 @@ std::string take_copy(const std::string& picked, const std::string& user, std::s
         else *why = "No copy of " + std::string(setup::kTitle) + " was found in " + picked + ".";
         return "";
     }
-    const setup::Installed r = setup::install(f, setup::default_install(user));
+    if (const std::string own = in_place(f); !own.empty()) {
+        std::printf("setup: your copy is read where it is: %s\n", own.c_str());
+        return own;
+    }
+    const setup::Installed r = setup::install(f, game_install(user));
     if (!r.ok) {
         *why = r.error;
         return "";
@@ -394,14 +551,15 @@ int serve_game_setup(const std::vector<std::string>& args, const std::string& da
         if (user.empty())
             return refuse_ask(std::string("There is no folder for the player's files (") + SDL_GetError() + ").");
         rekit::sdl::SetupOptions o;
-        o.hidden = true, o.user_folder = user, o.default_out = setup::default_install(user), o.program_dir = program_dir();
-        const std::vector<std::string> known{setup::remembered_folder(user), builtin};
+        o.hidden = true, o.user_folder = user, o.default_out = game_install(user), o.program_dir = program_dir();
+        const std::vector<std::string> known{setup::remembered_folder(user), builtin, game_install(user)};
         if (args[0] == "--copies") {  // the copy in use, as a start would take it (never the search's)
             bool searched = false;
             o.in_use = setup::find_install(known, user, program_dir(), &searched);
             if (searched) o.in_use.clear();
         }
         const rekit::sdl::SetupResult r = rekit::sdl::serve_setup(kit_game(user, known), o, args);
+        settle_game_folder(r.install_dir);
         if (!r.install_dir.empty() && setup::remembered_folder(user) != r.install_dir &&
             !setup::remember_folder(user, r.install_dir))
             std::fprintf(stderr, "setup: couldn't save the game folder in %s\n", setup::kSettingsFile);
@@ -414,12 +572,23 @@ int serve_game_setup(const std::vector<std::string>& args, const std::string& da
 int resolve_game(SetupMode mode, bool scripted, const std::string& builtin, const std::string& user,
                  std::string* folder) {
     const bool setup_only = mode == SetupMode::setup_only;
-    const std::vector<std::string> known{setup::remembered_folder(user), builtin};
+    repoint_old_user_folder(user);
+    move_old_install(user);
+    const std::vector<std::string> known{setup::remembered_folder(user), builtin, game_install(user)};
     rekit::sdl::unattended() = [scripted] { return setup_unattended(scripted); };
     std::string game;
     bool searched = false;
     const std::string found = setup::find_install(known, user, program_dir(), &searched);
-    if (mode == SetupMode::play && !found.empty() && !searched) game = found;
+    // A copy with files missing is never played (finding 2): the setup opens on it.
+    std::string lacking;
+    if (mode == SetupMode::play && !found.empty() && !searched) {
+        const setup::Check c = setup::check_install(found);
+        if (c.state == rekit::Status::kReady) game = found;
+        else {
+            for (const std::string& m : c.missing) lacking += (lacking.empty() ? "" : "; ") + m;
+            std::fprintf(stderr, "setup: %s is not played: %s\n", found.c_str(), lacking.empty() ? "it is not ready" : lacking.c_str());
+        }
+    }
     const bool chosen = game.empty();  // by the setup this start: remembered
     // A test's stand-in for the player's pick: walked and copied in with no screen.
     if (const char* pick = std::getenv("CHR_SETUP_PICK"); game.empty() && pick && *pick) {
@@ -431,7 +600,8 @@ int resolve_game(SetupMode mode, bool scripted, const std::string& builtin, cons
     // still no picker), else none unattended.
     const bool checked = std::getenv("REKIT_SETUP_FRAMES") != nullptr;
     if (game.empty() && setup_unattended(scripted) && !checked) {
-        say_error(setup_only, "No copy of " + std::string(setup::kTitle) + " is set up, and no player is at this run.");
+        say_error(setup_only, lacking.empty() ? "No copy of " + std::string(setup::kTitle) + " is set up, and no player is at this run."
+                                              : "The copy in " + found + " can't be played (" + lacking + "), and no player is at this run.");
         return setup_only ? rekit::kSetupFailed : rekit::kSetupCancelled;
     }
     if (game.empty()) {
@@ -444,6 +614,7 @@ int resolve_game(SetupMode mode, bool scripted, const std::string& builtin, cons
     }
     if (chosen && setup::remembered_folder(user) != game && !setup::remember_folder(user, game))
         std::fprintf(stderr, "setup: couldn't save the game folder in %s\n", setup::kSettingsFile);
+    settle_game_folder(game);
     std::printf("setup: game files %s\n", game.c_str());
     std::fflush(stdout);
     *folder = game;
@@ -482,6 +653,10 @@ rekit::sdl::MenuHooks menu_hooks(const std::string& game, const std::string& use
     if (tag.empty()) return h;
     rekit::sdl::UpdateSource& u = h.update;
     u.recipe = {setup::kOriginalKey, "inception-re", "chi-v", tag, release_file(h.install)};
+    u.recipe.kind = h.install;  // the signed catalog's name for this kind wins over the built-in one
+    u.game_name = setup::kFolderName;
+    u.old_defaults = {"Inception Rebuild"};  // every earlier Setup's {autopf}\Inception Rebuild
+    u.stay = stay_names();
     u.catalogs.assign(std::begin(setup::kOriginalCatalogs), std::end(setup::kOriginalCatalogs));
     u.keys = {setup::kCatalogKey};
     // Looked for when the backup is made, not now: a slot first saved during this start is in it too.
@@ -503,5 +678,10 @@ std::vector<std::string> update_keep(const std::string& user, const std::string&
 }
 
 rekit::sdl::Theme menu_theme() { return theme(); }
+
+bool moved_loose_mac_app() {
+    return rekit::sdl::move_loose_mac_app_at_start(setup::kFolderKey, setup::kFolderName,
+                                                   [](const std::string& line) { std::fprintf(stderr, "setup: %s\n", line.c_str()); });
+}
 
 }  // namespace chr::platform

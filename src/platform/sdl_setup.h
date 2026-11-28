@@ -96,6 +96,10 @@ rekit::sdl::MenuHooks menu_hooks(const std::string& game, const std::string& use
 // What UPDATES backs up before an update, as it is at the moment it is asked (the menu's keep_now): the saved
 // games Game1 to Game6 in `saves` that exist and settings.ini in `user`.
 std::vector<std::string> update_keep(const std::string& user, const std::string& saves);
+// A Mac app run from directly in /Applications or ~/Applications: moved into its game folder in the family folder
+// and started again from there, once (the kit's DESIGN.md, Existing installs); true means this run quits now.
+// Nothing elsewhere. Never for the launcher's asks.
+bool moved_loose_mac_app();
 // The menu's look: the setup screen's.
 rekit::sdl::Theme menu_theme();
 

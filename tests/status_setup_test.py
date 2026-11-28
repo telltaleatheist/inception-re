@@ -186,7 +186,7 @@ def main():
     p, _ = run(a.program, ["--status"], dict(known, CHR_GAME_DIR=disk))
     st = json.loads(p.stdout.strip().splitlines()[-1]) if p.stdout.strip() else {}
     check(st.get("files", {}).get("state") == "incomplete" and st.get("files", {}).get("missing") == [playable] and
-          st.get("note") == named, "another version's disk, --status: the same note, and what is needed")
+          st.get("note") == named, "another version's disk, --status: the same note, and what is needed (%s)" % st)
     p, _ = run(a.program, ["--setup"], dict(known, **screen_pick(disk)))
     out = after_pick(p.stdout)
     check(p.returncode == 1 and "setup: " + named in out, "another version's disk, picked on the screen: our sentence")
@@ -233,8 +233,8 @@ def main():
         env = dict(base, CHR_DATA_DIR=user)
         p, _ = run(a.program, ["--setup"], dict(env, CHR_SETUP_PICK=os.path.join(pick, btech)))
         check(p.returncode == 0, "--setup from a pick of BTECH.EXE exits 0 (%d)" % p.returncode)
-        install = os.path.join(user, "install")
-        check(os.path.isfile(os.path.join(install, btech)), "the copy is in the player's folder's install")
+        install = pick  # a player's own installed copy is read where it is (the kit's Game::in_place)
+        check(not os.path.exists(os.path.join(user, "install")), "the player's copy is read where it is: no install made")
         check(os.path.isfile(os.path.join(pick, btech)), "the player's original is left as it was")
         ini = os.path.join(user, "settings.ini")
         text = open(ini).read() if os.path.exists(ini) else ""
@@ -252,10 +252,9 @@ def main():
         mine = [m for m in s.messages[:-1] if m and same(m.get("copy", ""), install)]
         check(s.clean() and s.code == 0 and len(mine) == 1 and mine[0].get("in_use") is True and
               mine[0].get("data") == "DOS 1.03" and mine[0].get("missing") == [],
-              "served: --copies lists the install, in use, DOS 1.03, nothing missing (%s)" % s)
-        # The pick is in the work folder beside the program, where the search looks (drop-in): listed, not in use.
+              "served: --copies lists the player's copy, in use, DOS 1.03, nothing missing (%s)" % s)
         check([same(m.get("copy", ""), install) for m in s.messages[:-1] if m and m.get("in_use")] == [True],
-              "served: --copies marks the install alone in use (%s)" % [m.get("copy") for m in s.messages if m])
+              "served: --copies marks the player's copy alone in use (%s)" % [m.get("copy") for m in s.messages if m])
         check(tree(work) == before, "break: --copies wrote nothing after a setup either")
 
         # A start with no game folder named plays from the remembered one.
@@ -278,7 +277,7 @@ def main():
         check("setup: cancelled; the game starts with the files it had" in out and had in out,
               "then-play with no folder given, cancelled: the remembered folder")
         out = then_play(a.program, [install], dict(env, CHR_SETUP_PICK=os.path.join(pick, btech)))
-        check(any(l.startswith("setup: copied ") for l in out) and had in out and
+        check(any(l.startswith("setup: your copy is read where it is: ") for l in out) and had in out and
               not any("the files it had" in l for l in out), "then-play, a copy picked: set up, and the game plays it")
 
         # Another version's BTECH.EXE: --status incomplete, the note names DOS 1.03.
@@ -298,6 +297,43 @@ def main():
               any("DOS 1.03" in w for w in theirs[0].get("missing", [])),
               "served: --copies lists another version's copy, in use, what it lacks naming DOS 1.03 (%s)" % s)
 
+        # Finding 6: settings.ini's game_folder still inside the player's folder's earlier name (inception-re), which
+        # was moved to BattleTech/Inception Rebuild: pointed at the same place in the folder now, and played from there.
+        moved = os.path.join(work, "home6", "BattleTech", "Inception Rebuild")
+        shutil.copytree(pick, os.path.join(moved, "install"))
+        old_install = os.path.join(work, "home6", "inception-re", "install")
+        with open(os.path.join(moved, "settings.ini"), "w") as f:
+            f.write("game_folder=%s\n" % old_install)
+        p, _ = run(a.program, ["--map", "1", "--script", "up", "--screenshot", os.path.join(work, "f6.bmp")], dict(base, CHR_DATA_DIR=moved))
+        ini6 = open(os.path.join(moved, "settings.ini")).read()
+        check(p.returncode == 0 and any(l.startswith("setup: game files ") and same(l[len("setup: game files "):], os.path.join(moved, "install"))
+                                        for l in p.stdout.splitlines()),
+              "finding 6: a game_folder under the old user folder's name plays from the folder now (%d)" % p.returncode)
+        check(old_install not in ini6 and os.path.join(moved, "install") in ini6,
+              "finding 6: settings.ini repointed (%s)" % ini6.strip())
+        check(not os.path.exists(os.path.join(work, "home6", "inception-re")), "finding 6: nothing made under the old name")
+
+        # Finding 2: a remembered copy with a data file gone is never played: a hidden start fails, saying so, and the
+        # copy is left as it was.
+        cut = os.path.join(work, "cut")
+        shutil.copytree(pick, cut)
+        map10 = next((f for f in os.listdir(cut) if f.lower() == "map10.mtp"), None)
+        if map10:
+            os.remove(os.path.join(cut, map10))
+            user_cut = os.path.join(work, "user-cut")
+            os.makedirs(user_cut)
+            with open(os.path.join(user_cut, "settings.ini"), "w") as f:
+                f.write("game_folder=%s\n" % cut)
+            was = tree(cut)
+            p, _ = run(a.program, ["--map", "1", "--script", "up", "--screenshot", os.path.join(work, "f2.bmp")], dict(base, CHR_DATA_DIR=user_cut))
+            said = p.stdout + p.stderr
+            check(not any(l.startswith("setup: game files ") for l in p.stdout.splitlines()) and
+                  not os.path.exists(os.path.join(work, "f2.bmp")) and "can't be played" in said and "MAP10.MTP" in said,
+                  "finding 2: a copy with MAP10.MTP gone is not played, and the run says why (%d; %s)" % (p.returncode, said[-300:]))
+            check(tree(cut) == was, "finding 2: the copy left as it was")
+        else:
+            print("skip finding 2: no MAP10.MTP in the game folder")
+
         # The same copy through the setup screen (hidden): found, offered, installed; and into a picked folder.
         user = os.path.join(work, "user-c")
         env = dict(base, CHR_DATA_DIR=user)
@@ -307,7 +343,9 @@ def main():
         check(p.returncode == 0, "the screen: --setup exits 0 (%d)" % p.returncode)
         check(any(l.startswith("setup: screen confirm: BTECH, INSTALL") for l in out) and
               any(l.startswith("setup: work: INSTALLING") for l in out), "the screen's log: offered, then installing")
-        check(os.path.isfile(os.path.join(user, "install", btech)), "the screen's copy in the player's folder")
+        ini = os.path.join(user, "settings.ini")
+        check(not os.path.exists(os.path.join(user, "install")) and os.path.exists(ini) and
+              ("game_folder=" + pick) in open(ini).read(), "the screen: the player's copy read where it is")
         games = os.path.join(work, "games")
         os.makedirs(os.path.join(games, "something else"))
         user = os.path.join(work, "user-d")
@@ -328,9 +366,15 @@ def main():
         before = os.path.getsize(a.amiga) if os.path.isfile(a.amiga) else tree(a.amiga)
         p, _ = run(a.program, ["--setup"], dict(env, CHR_SETUP_PICK=a.amiga))
         check(p.returncode == 0, "Amiga: --setup from the pick exits 0 (%d)" % p.returncode)
-        check("setup: copied 18 files" in p.stdout, "Amiga: the game's 18 files copied")
-        install = os.path.join(user, "install")
-        check(sorted(f for f in os.listdir(install) if f.lower().startswith("game")) == [], "break: no saved game copied")
+        # A folder or a disk image on disk is read where it is (the kit's Game::in_place); an archive is copied.
+        in_place = os.path.isdir(a.amiga) or a.amiga.lower().endswith(".adf")
+        if in_place:
+            check("setup: your copy is read where it is: " in p.stdout and not os.path.exists(os.path.join(user, "install")),
+                  "Amiga: the player's copy read where it is")
+        else:
+            check("setup: copied 18 files" in p.stdout, "Amiga: the game's 18 files copied")
+            install = os.path.join(user, "install")
+            check(sorted(f for f in os.listdir(install) if f.lower().startswith("game")) == [], "break: no saved game copied")
         after = os.path.getsize(a.amiga) if os.path.isfile(a.amiga) else tree(a.amiga)
         check(before == after, "Amiga: the player's original is left as it was")
         p, _ = run(a.program, ["--status"], env)
@@ -346,7 +390,8 @@ def main():
         out = after_pick(p.stdout)
         check(p.returncode == 0 and any(l.startswith("setup: screen confirm: %s, INSTALL" % os.path.basename(a.amiga)) for l in out),
               "Amiga: the screen offers the pick (%d)" % p.returncode)
-        check(os.path.isfile(os.path.join(user2, "install", "battletech")), "Amiga: the screen's copy in the player's folder")
+        check(os.path.exists(os.path.join(user2, "install")) != in_place,
+              "Amiga: the screen's install as the pick's kind asks (in place: %s)" % in_place)
         # And served to the launcher: the screen's words, installed as by the screen, stopped.
         user3 = os.path.join(work, "user-amiga-served")
         ask_env = served_setup.asking_env(base, user3)
@@ -366,10 +411,25 @@ def main():
         st = json.loads(p.stdout.strip().splitlines()[-1]) if p.stdout.strip() else {}
         check(st.get("files", {}).get("state") == "ready" and st.get("files", {}).get("data") == "Amiga 2.3",
               "Amiga: served: --status ready")
-        os.remove(os.path.join(install, "snd"))
-        p, _ = run(a.program, ["--status"], env)
-        st = json.loads(p.stdout.strip().splitlines()[-1]) if p.stdout.strip() else {}
-        check(st.get("files", {}).get("state") == "incomplete", "Amiga: a data file gone: incomplete")
+        # A data file gone: never from the player's own copy (read in place), from a copy of it made here.
+        gone_env = env
+        if in_place:
+            install = None
+            if os.path.isdir(a.amiga) and os.path.isfile(os.path.join(a.amiga, "snd")):
+                install = os.path.join(work, "amiga-copy")
+                shutil.copytree(a.amiga, install)
+                user4 = os.path.join(work, "user-amiga-gone")
+                os.makedirs(user4)
+                with open(os.path.join(user4, "settings.ini"), "w") as f:
+                    f.write("game_folder=%s\n" % install)
+                gone_env = dict(base, CHR_DATA_DIR=user4)
+        if install:
+            os.remove(os.path.join(install, "snd"))
+            p, _ = run(a.program, ["--status"], gone_env)
+            st = json.loads(p.stdout.strip().splitlines()[-1]) if p.stdout.strip() else {}
+            check(st.get("files", {}).get("state") == "incomplete", "Amiga: a data file gone: incomplete")
+        else:
+            print("skip the Amiga data-file-gone part: a disk image")
     else:
         print("skip the Amiga parts: no Amiga copy")
 

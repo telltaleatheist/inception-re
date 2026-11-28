@@ -40,9 +40,10 @@ steps.
 No file of the original game is ever packaged: no program, data file, save or
 imported text. `tools/package/check_paths.py` refuses a package holding any
 file of the game by name, and any local path or user name in any file. The
-first start finds or asks for the player's copy (docs/setup.md), copies it
-into the player's folder, and imports the text and tables from its BTECH.EXE
-there.
+first start finds or asks for the player's copy (docs/setup.md), plays an
+installed copy where it is (an archive or a download is copied into the game
+folder's `install`), and imports the text and tables from its BTECH.EXE into
+the player's folder.
 
 The packages carry the project's own icon, a hawk's head in a crescent on a
 steel and crimson patch: `tools/package/chi.png` (the AppImage's desktop
