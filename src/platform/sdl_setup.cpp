@@ -430,9 +430,10 @@ std::string hook_without_folder() {
 std::string wrong_ask(const std::vector<std::string>& args) {
     const std::string& ask = args[0];
     const std::size_t n = args.size();
-    // A verb not listed here (--shared, or one a later launcher asks) is the kit's to answer: "not a setup this
-    // game answers", exit 2.
-    if (ask != "--describe" && ask != "--search" && ask != "--copies" && ask != "--look" && ask != "--install") return "";
+    // A verb not listed here (--shared, as chi lists no source files, or one a later launcher asks) gets the kit's
+    // answer, "not a setup this game answers", exit 2, here, before the player's folder is made or an old-name one moved.
+    if (ask != "--describe" && ask != "--search" && ask != "--copies" && ask != "--look" && ask != "--install")
+        return "not a setup this game answers";
     if (ask == "--describe" || ask == "--search" || ask == "--copies")
         return n == 1 ? "" : "--setup " + ask + " takes nothing after it.";
     if (n < 2 || args[1].empty()) return "--setup " + ask + " needs the pick.";

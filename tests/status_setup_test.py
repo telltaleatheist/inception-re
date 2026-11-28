@@ -218,6 +218,23 @@ def main():
               s.last.get("summary") == "not a setup this game answers" and "setup: header" not in s.stderr,
               "served: --setup %s: answered, not a setup this game answers, exit 2 (%s)" % (verb, s))
     check(served_setup.tree(verbs_user) == [], "break: served: the verbs made nothing")
+    # With no player's folder given, an unknown verb is refused before the player's folder is looked for: nothing made
+    # where it would be, and a folder under an earlier name (inception-re) is not moved to it.
+    home7 = os.path.join(work, "home7")
+    support = os.path.join(home7, "Library", "Application Support") if sys.platform == "darwin" else os.path.join(home7, "data")
+    os.makedirs(os.path.join(support, "inception-re"))
+    with open(os.path.join(support, "inception-re", "settings.ini"), "w") as f:
+        f.write("game_folder=\n")
+    own = served_setup.asking_env(base, verbs_user)
+    del own["CHR_DATA_DIR"]
+    own.update(HOME=home7, CFFIXED_USER_HOME=home7, APPDATA=support, XDG_DATA_HOME=support)
+    for verb in ("--shared", "--bogus"):
+        s = served_setup.ask(a.program, [verb], own)
+        check(s.clean() and len(s.lines) == 1 and s.code == 2 and s.last.get("summary") == "not a setup this game answers" and
+              os.path.isfile(os.path.join(support, "inception-re", "settings.ini")) and
+              not os.path.exists(os.path.join(support, "BattleTech")),
+              "served: --setup %s with no player's folder given: refused first, the earlier-named folder not moved, "
+              "nothing made (%s; %s)" % (verb, s, sorted(os.listdir(support))))
     # CHANGE goes to the setup (the screen's path): with no player at this run it says so, then plays the files it
     # had (the build's own), so it is stopped once the setup has spoken (or after 30 s).
     out_file, err_file = os.path.join(work, "change.out"), os.path.join(work, "change.err")
