@@ -270,6 +270,9 @@ if(SDL3_FOUND)
     # Our own font, for a copy that has none (docs/formats/font.md).
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/data/font/font.txt"
             "$<TARGET_FILE_DIR:chr>/data/font/font.txt"
+    # The setup screens' badge (tools/package/ICONS.md).
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/data/setup/badge.png"
+            "$<TARGET_FILE_DIR:chr>/data/setup/badge.png"
     # The setup kit's settings for this game (its report page and catalogs), where the kit looks: beside the program.
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/data/setup-kit-settings.json"
             "$<TARGET_FILE_DIR:chr>/setup-kit-settings.json")

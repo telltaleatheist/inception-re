@@ -214,8 +214,8 @@ def check_marker_slices(binary, label, archs):
             check_marker(thin, label)
 
 
-# Our own data files: the interface texts and the font for a copy that has none.
-OUR_DATA = ["data/text/interface.json", "data/font/font.txt"]
+# Our own data files: the interface texts, the font for a copy that has none, and the setup screens' badge.
+OUR_DATA = ["data/text/interface.json", "data/font/font.txt", "data/setup/badge.png"]
 # The setup kit's settings for this game (its report page, its catalogs), beside the program where the kit looks
 # (SDL_GetBasePath), before the files record lists it.
 KIT_SETTINGS = "setup-kit-settings.json"

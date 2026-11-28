@@ -79,15 +79,15 @@ std::string describe(const rekit::Found& f) {
     return std::string(f.on_disk ? "An installed copy of " : "A download of ") + setup::kTitle + what + ".";
 }
 
-// The rebuild's look on the kit's screen: colours only, in the system's
-// font. Nothing in it is the original game's.
+// The rebuild on the kit's screens: its title and its badge (data/setup/badge.png, beside the program;
+// tools/package/ICONS.md). The look is the kit's, the same in every game (re-setup-kit one_look).
+// Nothing in it is the original game's.
 rekit::sdl::Theme theme() {
     rekit::sdl::Theme t;
     t.header = "INCEPTION REBUILD";
-    t.bg = {8, 10, 16, 255}, t.band_colour = {20, 24, 34, 255}, t.rule = {85, 255, 255, 255};
-    t.text = {236, 238, 240, 255}, t.dim = {150, 158, 168, 255}, t.accent = {85, 255, 255, 255};
-    t.plate_colour = {44, 52, 66, 255}, t.plate_off = {28, 32, 40, 255};
-    t.good = {85, 255, 255, 255}, t.bad = {255, 150, 140, 255};
+    const std::filesystem::path badge = std::filesystem::path(program_dir()) / "data" / "setup" / "badge.png";
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(badge, ec)) t.badge = badge.string();
     return t;
 }
 

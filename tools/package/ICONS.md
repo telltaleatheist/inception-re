@@ -24,3 +24,14 @@ Where each is used:
 - `chi.ico`: chi.exe's icon resource (CMakeLists.txt) and Setup.exe
   (`SetupIconFile` in installer.iss).
 - `chi.png`: the AppImage's desktop entry (`chi.desktop`, `Icon=chi`).
+
+## The setup screens' badge
+
+`data/setup/badge.png` (320x320, with alpha) is the round medallion the
+BattleTech launcher shows for this game: mw3-re's
+`assets/launcher/badge_inception.png`, the same file. It is the picture above
+(seed 32), cut out for the launcher (the black surround made transparent, the
+picture cropped square at 320x320), so it is also this project's own art with
+nothing from the game. The setup screen and the in-game menu show it beside
+the title (`theme()` in `src/platform/sdl_setup.cpp`); a package carries it in
+`data/setup` beside the program.
