@@ -208,6 +208,32 @@ def main():
               "served: %s of another version's disk: the screen's sentence (%s)" % (what, s))
     check(served_setup.tree(served_user) == [], "break: served: nothing made for it")
 
+    # Every --setup --<verb> but the screen's is answered, never started (the kit's serves_setup): --shared (chi lists
+    # no source files) and one no launcher has asked yet both get one done line, "not a setup this game answers",
+    # exit 2, and nothing made; --then-play (CHANGE) still opens the screen.
+    verbs_user = os.path.join(work, "user-verbs")
+    for verb in ("--shared", "--bogus"):
+        s = served_setup.ask(a.program, [verb], served_setup.asking_env(base, verbs_user))
+        check(s.clean() and len(s.lines) == 1 and s.code == 2 and s.last.get("ok") is False and
+              s.last.get("summary") == "not a setup this game answers" and "setup: header" not in s.stderr,
+              "served: --setup %s: answered, not a setup this game answers, exit 2 (%s)" % (verb, s))
+    check(served_setup.tree(verbs_user) == [], "break: served: the verbs made nothing")
+    # CHANGE goes to the setup (the screen's path): with no player at this run it says so, then plays the files it
+    # had (the build's own), so it is stopped once the setup has spoken (or after 30 s).
+    out_file, err_file = os.path.join(work, "change.out"), os.path.join(work, "change.err")
+    with open(out_file, "wb") as out, open(err_file, "wb") as err:
+        p = subprocess.Popen([a.program, "--setup", "--then-play"], env=dict(env, CHR_DATA_DIR=os.path.join(work, "user-change")),
+                             stdin=subprocess.DEVNULL, stdout=out, stderr=err)
+        end = time.monotonic() + 30
+        while time.monotonic() < end and p.poll() is None and "no player is at this run" not in open(err_file, errors="replace").read():
+            time.sleep(0.2)
+        if p.poll() is None:
+            p.kill()
+        p.wait()
+    said = open(out_file, errors="replace").read() + open(err_file, errors="replace").read()
+    check("setup: No copy of" in said and "no player is at this run" in said and "not a setup this game answers" not in said,
+          "--setup --then-play: the setup's path, not a served answer")
+
     # --copies: a line for each copy on this computer, then done; nothing written; no arguments.
     copies_user = os.path.join(work, "user-copies")
     s = served_setup.ask(a.program, ["--copies"], served_setup.asking_env(base, copies_user))

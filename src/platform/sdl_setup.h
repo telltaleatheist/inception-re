@@ -50,7 +50,8 @@ int print_setup_status(const std::string& given, const std::string& builtin, con
 // the setup for the launcher's own screens (the kit's rekit/sdl/setup_serve.h; --copies lists
 // every copy on this computer, the one in use marked, setup::copies). JSON lines on stdout and
 // nothing else there, the last one `done`; no window and no picker. A "cancel" line on stdin stops
-// a look or an install. served_ask: whether `arg`, after --setup, is one of these. serve_game_setup
+// a look or an install. served_ask: whether `arg`, after --setup, is a served ask: any --<verb> but
+// --then-play or a start option (the kit's serves_setup), so an unknown one is answered, never started. serve_game_setup
 // answers: `args` are the ask and its arguments, `data_dir` is --data-dir, else "" for the
 // player's folder, `builtin` the build's own game folder (as --status takes it). What it installs is remembered as after the setup screen. Returns the
 // contract's exit; wrong arguments get a last line saying so and a failed exit.

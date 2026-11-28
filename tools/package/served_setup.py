@@ -157,7 +157,8 @@ def checks(program, env, scratch, kill=True):
         yield a.clean() and len(a.lines) == 1 and a.code == 2 and a.last.get("ok") is False and a.last.get("summary"), \
             "break: %s: one line saying why, exit 2 (%s)" % (" ".join(str(w) for w in bad).replace(str(copy), "COPY"), a)
     a = run("empty", ["--nothing"])
-    yield a.code == 2 and not a.lines, "break: another word after --setup is the usage, exit 2, as before (%s)" % a
+    yield a.clean() and len(a.lines) == 1 and a.code == 2 and a.last.get("summary") == "not a setup this game answers", \
+        "break: any other --word after --setup is answered: not a setup this game answers, exit 2 (%s)" % a
 
     notgame = scratch / "notgame"
     notgame.mkdir()

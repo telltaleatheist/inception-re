@@ -430,6 +430,9 @@ std::string hook_without_folder() {
 std::string wrong_ask(const std::vector<std::string>& args) {
     const std::string& ask = args[0];
     const std::size_t n = args.size();
+    // A verb not listed here (--shared, or one a later launcher asks) is the kit's to answer: "not a setup this
+    // game answers", exit 2.
+    if (ask != "--describe" && ask != "--search" && ask != "--copies" && ask != "--look" && ask != "--install") return "";
     if (ask == "--describe" || ask == "--search" || ask == "--copies")
         return n == 1 ? "" : "--setup " + ask + " takes nothing after it.";
     if (n < 2 || args[1].empty()) return "--setup " + ask + " needs the pick.";
@@ -514,7 +517,7 @@ int print_setup_status(const std::string& given, const std::string& builtin, con
     } catch (const std::exception& e) {  // a name nothing can be made of: answered all the same
         st.game = setup::kId, st.version = CHR_VERSION, st.note = std::string("the folders can't be read: ") + e.what();
     }
-    st.setup = rekit::kServedSetup;  // serve_game_setup answers the launcher
+    st.setup = rekit::sdl::served_setup(kit_game(""));  // serve_game_setup answers the launcher (kServedShared with --shared)
     std::printf("%s\n", rekit::status_json(st).c_str());
     std::fflush(stdout);
     return 0;
@@ -535,7 +538,7 @@ std::string settled_user_folder() {
 }
 
 bool served_ask(const std::string& arg) {
-    return arg == "--describe" || arg == "--search" || arg == "--copies" || arg == "--look" || arg == "--install";
+    return rekit::sdl::serves_setup({arg});  // every --<verb> but the screen's (--then-play, a start option), an unknown one too
 }
 
 int serve_game_setup(const std::vector<std::string>& args, const std::string& data_dir, const std::string& builtin) {
