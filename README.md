@@ -25,12 +25,12 @@ notes to document how the original worked, for preservation and research.
 setup window and the menu over the game the BattleTech launcher's look, with the game's
 medallion as its badge; 1.1.2 made updating from the menu work for the Windows zip. 1.1.0 added a
 menu over the game (Shift+Alt+F1, Cmd+Shift+F1 on a Mac) and a first start that sets
-itself up, downloading the original DOS files if no copy is found; the Mac app is
+itself up from your own copy; the Mac app is
 signed and notarized. Please update if you have 0.1.0 or 1.0.0: both can change a
 game you loaded and later saved to the same slot. It is checked against the original
 DOS game; what is known to differ, and what no one has played yet, is in its notes.
 The game needs a copy of the DOS version 1.03 or the Amiga version 2.3 (below); the
-first start finds one or downloads the DOS files.
+first start finds it.
 
 ## You need your own copy of the game
 
