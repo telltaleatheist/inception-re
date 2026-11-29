@@ -280,19 +280,31 @@ begin
   if (Previous <> '') and IsOldDefault(Previous) and not SameDir(Previous, App) then RemoveOldCopy(Previous);
 end;
 
+// The game folder's two marks, which [Code] and the game wrote (the uninstaller doesn't know them), and then the
+// folder itself if that left it empty (RemoveDir takes only an empty one).
+procedure RemoveMarks();
+begin
+  DeleteFile(ExpandConstant('{app}\rebuild-game-folder.txt'));
+  DeleteFile(ExpandConstant('{app}\rebuild-games.txt'));
+  RemoveDir(ExpandConstant('{app}'));
+end;
+
 // The copy of the game the setup made is kept unless the player asks, once,
 // in an uninstall with a player at it (default No); a silent uninstall keeps it.
+// The marks stay with a kept copy (they keep it found); with no copy they go.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Install: String;
 begin
   if CurUninstallStep <> usPostUninstall then exit;
   Install := ExpandConstant('{app}\install');
-  if UninstallSilent() or not DirExists(Install) then exit;
+  if not DirExists(Install) then begin
+    RemoveMarks();
+    exit;
+  end;
+  if UninstallSilent() then exit;
   if MsgBox(FmtMessage(CustomMessage('RemoveGameFiles'), [Install]), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then begin
     DelTree(Install, True, True, True);
-    DeleteFile(ExpandConstant('{app}\rebuild-game-folder.txt'));
-    DeleteFile(ExpandConstant('{app}\rebuild-games.txt'));
-    RemoveDir(ExpandConstant('{app}'));
+    RemoveMarks();
   end;
 end;
