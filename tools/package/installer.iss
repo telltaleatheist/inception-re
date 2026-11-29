@@ -369,6 +369,56 @@ begin
   end;
 end;
 
+// The game's own mark in Dir: rebuild-game-folder.txt (re-setup-kit's
+// game_folder.h) with a game=<this game> line. The launcher writes it, so does
+// this Setup, and an uninstall that kept the copy of the game keeps it.
+function MarkedForUs(const Dir: String): Boolean;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  Result := False;
+  if not LoadStringsFromFile(AddBackslash(Dir) + 'rebuild-game-folder.txt', Lines) then exit;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    if TrimText(Lines[I]) = 'game=' + GameKey then Result := True;
+end;
+
+function HoldsAnything(const Dir: String): Boolean;
+var
+  F: TFindRec;
+begin
+  Result := False;
+  if not FindFirst(AddBackslash(Dir) + '*', F) then exit;
+  try
+    repeat
+      if (F.Name <> '.') and (F.Name <> '..') then Result := True;
+    until Result or not FindNext(F);
+  finally
+    FindClose(F);
+  end;
+end;
+
+// Never into a folder holding someone else's files (the original game's own
+// folder often has this game's name), as MW3's Setup does. Taken: the folder
+// this game is installed in now, one with its mark, an empty one, a new one.
+// Refused with a box a silent run (/SUPPRESSMSGBOXES) answers itself, as a
+// plain MsgBox waits for ever under /VERYSILENT with /DIR at such a folder;
+// always logged. False on a silent run ends it with an error.
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Dir: String;
+begin
+  Result := True;
+  if CurPageID <> wpSelectDir then exit;
+  Dir := RemoveBackslashUnlessRoot(WizardDirValue());
+  if SameDir(Dir, PreviousAppDir()) or MarkedForUs(Dir) or not HoldsAnything(Dir) then exit;
+  Log(GameFolder + ' Setup: refused: ' + Dir + ' already holds files that are not this game''s');
+  SuppressibleMsgBox(Dir + ' already holds files that are not this game''s (perhaps the original game''s own folder). ' +
+                     'Pick another folder, or an empty one; ' + AddBackslash(FamilyRoot()) + GameFolder + ' is the usual one.',
+                     mbError, MB_OK, IDOK);
+  Result := False;
+end;
+
 function InitializeSetup(): Boolean;
 begin
   Result := True;
