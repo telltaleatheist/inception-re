@@ -436,7 +436,11 @@ int begin(int argc, char** argv, Options& options) {
     // So does an ask about the setup, on stdout alone: the launcher reads it through a pipe.
     if (!options.served.empty()) return chr::platform::serve_game_setup(options.served, options.data_dir.string(), CHR_DEFAULT_GAME_DIR);
 
-    if (chr::platform::moved_loose_mac_app()) return 0;  // started again from its game folder
+    // A Mac app run from directly in an Applications folder: moved into its game folder and started again there.
+    // Only a player's plain start (moves_loose_app).
+    if (chr::platform::moves_loose_app(argc, chr::platform::setup_unattended(scripted)) &&
+        chr::platform::moved_loose_mac_app())
+        return 0;  // started again from its game folder
     const bool resolve = options.setup || options.then_play || options.game_dir.empty();
     if (resolve && !chr::platform::setup_hooks_allowed(options.setup)) return options.setup ? 2 : 1;
     if (options.data_dir.empty()) {

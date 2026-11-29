@@ -683,6 +683,8 @@ std::vector<std::string> update_keep(const std::string& user, const std::string&
 
 rekit::sdl::Theme menu_theme() { return theme(); }
 
+bool moves_loose_app(int argc, bool unattended) { return argc == 1 && !unattended; }
+
 bool moved_loose_mac_app() {
     return rekit::sdl::move_loose_mac_app_at_start(setup::kFolderKey, setup::kFolderName,
                                                    [](const std::string& line) { std::fprintf(stderr, "setup: %s\n", line.c_str()); });

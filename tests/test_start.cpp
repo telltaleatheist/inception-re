@@ -71,3 +71,13 @@ TEST(left_saves_are_told_until_there_are_some) {
     CHECK(fs::exists(fs::path(left) / "Game2"));
     fs::remove_all(base);
 }
+
+// Only a player's plain start moves a loose Mac app: no words (a --setup, CHANGE, --script or --import start keeps
+// them), and a player at it.
+TEST(only_a_plain_start_moves_a_loose_app) {
+    CHECK(platform::moves_loose_app(1, false));
+    CHECK(!platform::moves_loose_app(2, false));  // --setup, --script, a folder
+    CHECK(!platform::moves_loose_app(3, false));  // the menu's CHANGE: --setup --then-play
+    CHECK(!platform::moves_loose_app(1, true));   // hidden, a dummy video driver, or scripted
+    CHECK(!platform::moves_loose_app(0, false));
+}

@@ -99,8 +99,13 @@ rekit::sdl::MenuHooks menu_hooks(const std::string& game, const std::string& use
 std::vector<std::string> update_keep(const std::string& user, const std::string& saves);
 // A Mac app run from directly in /Applications or ~/Applications: moved into its game folder in the family folder
 // and started again from there, once (the kit's DESIGN.md, Existing installs); true means this run quits now.
-// Nothing elsewhere. Never for the launcher's asks.
+// Nothing elsewhere. Only when moves_loose_app says so.
 bool moved_loose_mac_app();
+// Whether a start may move a loose Mac app: only a player's plain start, no words at all (`argc` 1), and a player at
+// it (not `unattended`, setup_unattended with the start's own scripted). The restart through `open` takes no
+// arguments, so a --setup, CHANGE (--setup --then-play), --script or --import start would lose what it was started
+// for, and a run no player is at never moves anything.
+bool moves_loose_app(int argc, bool unattended);
 // The menu's look: the setup screen's.
 rekit::sdl::Theme menu_theme();
 
