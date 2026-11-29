@@ -147,6 +147,19 @@ begin
   Result := True;
 end;
 
+{ S without spaces, tabs and line ends at either end, by index: Inno's Trim takes text through the ANSI code page, so a
+  path's letters outside it became '?' (bt dev 2, case 3c). Use it, never Trim, on anything that can hold a path. }
+function TrimText(const S: String): String;
+var
+  A, B: Integer;
+begin
+  A := 1;
+  B := Length(S);
+  while (A <= B) and ((S[A] = ' ') or (S[A] = #9) or (S[A] = #13) or (S[A] = #10)) do A := A + 1;
+  while (B >= A) and ((S[B] = ' ') or (S[B] = #9) or (S[B] = #13) or (S[B] = #10)) do B := B - 1;
+  Result := Copy(S, A, B - A + 1);
+end;
+
 { Whether Dir is a whole folder path Windows takes: a drive's (X:\...) or a share's (\\server\share...), no control
   character and none of < > " | ? *, and no colon past the drive's. }
 function UsableFolderPath(const Dir: String): Boolean;
@@ -271,9 +284,9 @@ begin
     Delete(Text, 1, Cut);
     Eq := Pos('=', Line);
     if Eq > 0 then begin
-      Key := Trim(Copy(Line, 1, Eq - 1));
-      if Key = 'root' then Result := Trim(Copy(Line, Eq + 1, MaxInt))
-      else if Key = 'scope' then Scope := Trim(Copy(Line, Eq + 1, MaxInt));
+      Key := TrimText(Copy(Line, 1, Eq - 1));
+      if Key = 'root' then Result := TrimText(Copy(Line, Eq + 1, MaxInt))
+      else if Key = 'scope' then Scope := TrimText(Copy(Line, Eq + 1, MaxInt));
     end;
   end;
 end;
