@@ -71,6 +71,19 @@ std::string user_folder();
 // player picks another folder.
 std::string default_install(const std::string& user);
 
+// The saved games Game1 to Game6 in `from`, brought into `saves`: the original writes them beside
+// BTECH.EXE, so a DOS copy holds the player's own (the original ships none), and 1.0.0 on Windows
+// left some in a folder it misnamed (left_saves). Only a slot `saves` lacks, only a saved game (3913
+// bytes, the format's mark first: docs/formats/save.md), any case in `from`. Written beside as
+// GameN.part, checked byte for byte, then renamed into place; never over a save there, never
+// removed from `from`. The slots' names, by what was done.
+struct BroughtSaves {
+    std::vector<std::string> copied;  // now in `saves` too
+    std::vector<std::string> kept;    // `saves` has its own, a different one: both stay
+    std::vector<std::string> failed;  // "GameN: why"; tried again at the next start
+};
+BroughtSaves bring_saves(const std::string& from, const std::string& saves);
+
 // The player's folder settled on each start:
 //   1. `folder` has something in it: used as it is (kInUse).
 //   2. Else the first earlier folder with something in it is renamed to

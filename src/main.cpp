@@ -75,6 +75,7 @@
 #include "platform/sitting.h"
 #include "platform/sound_player.h"
 #include "platform/text_layer.h"
+#include "setup/setup.h"
 
 #ifndef CHR_VERSION_TAG
 #define CHR_VERSION_TAG "dev"
@@ -466,6 +467,11 @@ int begin(int argc, char** argv, Options& options) {
     }
     if (options.save_dir.empty())
         chr::platform::tell_left_saves(options.data_dir.string(), chr::setup::old_page(), no_player(argc, argv));
+    // The original's saves in the copy in use, before this start's setup can replace a copy; again
+    // below for the copy it plays.
+    const std::string saves = (options.save_dir.empty() ? options.data_dir : options.save_dir).string();
+    chr::platform::bring_dos_saves(chr::setup::remembered_folder(options.data_dir.string()), saves);
+    chr::platform::bring_dos_saves(chr::setup::default_install(options.data_dir.string()), saves);
     if (resolve) {
         using Mode = chr::platform::SetupMode;
         std::string folder;
@@ -487,6 +493,7 @@ int begin(int argc, char** argv, Options& options) {
         if (ready != 0) return ready == 1 ? 0 : 1;
         options.game_dir = folder;
     }
+    chr::platform::bring_dos_saves(options.game_dir.string(), saves);
     return kGoOn;
 }
 

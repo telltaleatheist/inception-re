@@ -20,6 +20,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <set>
 #include <span>
@@ -191,6 +192,69 @@ std::string user_folder() {
 
 std::string default_install(const std::string& user) {
     return user.empty() ? "" : (fs::path(user).lexically_normal() / "install").lexically_normal().string();
+}
+
+namespace {
+
+constexpr std::uintmax_t kSaveBytes = 3913;  // docs/formats/save.md
+constexpr char kSaveMark = 0x0c;
+
+std::string lower_name(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+// `name` in `dir`, whatever its case on disk; empty when none.
+fs::path named(const fs::path& dir, const std::string& name) {
+    std::error_code ec;
+    const std::string want = lower_name(name);
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+        if (lower_name(it->path().filename().string()) == want && it->is_regular_file(ec)) return it->path();
+    return {};
+}
+
+std::string bytes_of(const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+}  // namespace
+
+BroughtSaves bring_saves(const std::string& from, const std::string& saves) {
+    BroughtSaves out;
+    std::error_code ec;
+    if (from.empty() || saves.empty() || !fs::is_directory(fs::path(from), ec) ||
+        fs::equivalent(fs::path(from), fs::path(saves), ec))
+        return out;
+    for (int n = 1; n <= 6; ++n) {
+        const std::string name = "Game" + std::to_string(n);
+        const fs::path source = named(fs::path(from), name);
+        if (source.empty() || fs::file_size(source, ec) != kSaveBytes || ec) continue;
+        const std::string bytes = bytes_of(source);
+        if (bytes.size() != kSaveBytes || bytes[0] != kSaveMark) continue;
+        if (const fs::path there = named(fs::path(saves), name); !there.empty()) {
+            if (bytes_of(there) != bytes) out.kept.push_back(name);
+            continue;
+        }
+        fs::create_directories(fs::path(saves), ec);
+        const fs::path part = fs::path(saves) / (name + ".part"), to = fs::path(saves) / name;
+        fs::remove(part, ec);
+        std::string why;
+        if (!fs::copy_file(source, part, fs::copy_options::none, ec)) why = ec.message();
+        else if (bytes_of(part) != bytes) why = "the copy's bytes differ";
+        else if (!named(fs::path(saves), name).empty()) {  // made meanwhile, by another start: that one stays
+            fs::remove(part, ec);
+            out.kept.push_back(name);
+            continue;
+        } else if (fs::rename(part, to, ec); ec) why = ec.message();
+        if (!why.empty()) {
+            fs::remove(part, ec);
+            out.failed.push_back(name + ": " + why);
+            continue;
+        }
+        out.copied.push_back(name);
+    }
+    return out;
 }
 
 Settled settle_user_folder(const std::string& folder) {
