@@ -68,9 +68,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Dirs]
 ; The original game's files the game sets up beside the program. The game runs
-; unelevated, so in an all-users install every user may change it. Never
-; removed by the uninstaller unasked ([Code], the last step).
-Name: "{app}\install"; Permissions: users-modify; Flags: uninsneveruninstall
+; unelevated, so in an all-users install every user may change it. The
+; uninstaller removes it only when empty (Inno's own rule for [Dirs]); one
+; holding files is removed only when the player says so ([Code], the last step).
+Name: "{app}\install"; Permissions: users-modify
 
 [Files]
 Source: "{#Dist}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -113,6 +114,94 @@ const
 var
   PreviousLooked: Boolean;
   PreviousDir: String;
+
+{ --- Two self-contained pieces every game's Setup shares (2026-11-28: the same in MW3, PM, MW1 Rebuild, Inception,
+  Revenge); copy them as they are. --- }
+
+{ A UTF-8 file's text (the kit writes its records UTF-8 without a BOM). LoadStringFromFile hands over the bytes as an
+  AnsiString, and UTF8Decode took them through the ANSI code page first, so every letter outside it became "?". Here
+  Windows decodes the bytes themselves. False (Text '') when the file can't be read or isn't UTF-8; a BOM is dropped. }
+function MultiByteToWideChar(CodePage, Flags: Cardinal; const Src: AnsiString; SrcLen: Integer; Dst: String; DstLen: Integer): Integer;
+  external 'MultiByteToWideChar@kernel32.dll stdcall';
+
+function ReadUtf8File(const Path: String; var Text: String): Boolean;
+var
+  Raw: AnsiString;
+  N: Integer;
+begin
+  Text := '';
+  Result := False;
+  if not LoadStringFromFile(Path, Raw) then exit;
+  if Length(Raw) = 0 then begin
+    Result := True;
+    exit;
+  end;
+  N := MultiByteToWideChar(65001, 8, Raw, Length(Raw), Text, 0);  { CP_UTF8, MB_ERR_INVALID_CHARS }
+  if N <= 0 then exit;
+  SetLength(Text, N);
+  if MultiByteToWideChar(65001, 8, Raw, Length(Raw), Text, N) <> N then begin
+    Text := '';
+    exit;
+  end;
+  if Ord(Text[1]) = $FEFF then Delete(Text, 1, 1);
+  Result := True;
+end;
+
+{ Whether Dir is a whole folder path Windows takes: a drive's (X:\...) or a share's (\\server\share...), no control
+  character and none of < > " | ? *, and no colon past the drive's. }
+function UsableFolderPath(const Dir: String): Boolean;
+var
+  I: Integer;
+  C: Char;
+begin
+  Result := False;
+  if Length(Dir) < 3 then exit;
+  if not ((Copy(Dir, 2, 2) = ':\') and (Pos(Uppercase(Copy(Dir, 1, 1)), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') > 0)) and
+     (Copy(Dir, 1, 2) <> '\\') then exit;
+  for I := 1 to Length(Dir) do begin
+    C := Dir[I];
+    if (Ord(C) < 32) or (Pos(C, '<>"|?*') > 0) or ((C = ':') and (I <> 2)) then exit;
+  end;
+  Result := True;
+end;
+
+{ One copy per AppId: Inno reads only this run's own registry root (HKA), so a run the other way (for everyone when it
+  is installed for just this user, or the reverse) would install a second copy with a second Apps entry. Refused with
+  plain words (a box, unless silent; always logged) while that copy's folder is there. True: refused, stop. }
+function RefuseOtherScope(const Game, KeyName: String): Boolean;
+var
+  Key, Dir, Now_, Then_: String;
+  Found: Boolean;
+begin
+  Result := False;
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + KeyName;
+  if IsAdminInstallMode then
+    Found := RegQueryStringValue(HKCU, Key, 'Inno Setup: App Path', Dir)
+  else begin
+    Found := IsWin64 and RegQueryStringValue(HKLM64, Key, 'Inno Setup: App Path', Dir);
+    if not Found then Found := RegQueryStringValue(HKLM32, Key, 'Inno Setup: App Path', Dir);
+  end;
+  if not Found or (Dir = '') then exit;
+  Dir := RemoveBackslashUnlessRoot(Dir);
+  if IsAdminInstallMode then begin
+    Then_ := 'just you';
+    Now_ := 'everyone on this computer';
+  end else begin
+    Then_ := 'everyone on this computer';
+    Now_ := 'just you';
+  end;
+  if not DirExists(Dir) then begin
+    Log(Game + ' Setup: a registration for ' + Then_ + ' names ' + Dir + ', which is not there: not a copy, installed for ' + Now_);
+    exit;
+  end;
+  Log(Game + ' Setup: already installed for ' + Then_ + ' in ' + Dir + ': this run for ' + Now_ + ' refused');
+  if not WizardSilent then
+    MsgBox(Game + ' is already installed for ' + Then_ + ', in ' + Dir + '.' + #13#10#13#10 +
+           'Uninstall it first (Settings, Apps), or run this Setup again and install it for ' + Then_ + '.', mbError, MB_OK);
+  Result := True;
+end;
+
+{ --- end of the shared pieces --- }
 
 function SameDir(A, B: String): Boolean;
 begin
@@ -165,21 +254,25 @@ end;
 // battletech-root.txt's root and scope (key=value lines, unknown keys ignored).
 function RecordedRoot(var Scope: String): String;
 var
-  Lines: TArrayOfString;
-  I, Eq: Integer;
-  Key: String;
+  Text, Line, Key: String;
+  Cut, Eq: Integer;
 begin
   Result := '';
   Scope := '';
-  if LoadStringsFromFile(FamilyRecord(), Lines) then
-    for I := 0 to GetArrayLength(Lines) - 1 do begin
-      Eq := Pos('=', Lines[I]);
-      if Eq > 0 then begin
-        Key := Trim(Copy(Lines[I], 1, Eq - 1));
-        if Key = 'root' then Result := Trim(Copy(Lines[I], Eq + 1, MaxInt))
-        else if Key = 'scope' then Scope := Trim(Copy(Lines[I], Eq + 1, MaxInt));
-      end;
+  if not ReadUtf8File(FamilyRecord(), Text) then exit;
+  StringChangeEx(Text, #13#10, #10, True);
+  Text := Text + #10;
+  while Text <> '' do begin
+    Cut := Pos(#10, Text);
+    Line := Copy(Text, 1, Cut - 1);
+    Delete(Text, 1, Cut);
+    Eq := Pos('=', Line);
+    if Eq > 0 then begin
+      Key := Trim(Copy(Line, 1, Eq - 1));
+      if Key = 'root' then Result := Trim(Copy(Line, Eq + 1, MaxInt))
+      else if Key = 'scope' then Scope := Trim(Copy(Line, Eq + 1, MaxInt));
     end;
+  end;
 end;
 
 // The root a new install goes in: the recorded one while it is there or can be
@@ -190,6 +283,10 @@ var
   Scope: String;
 begin
   Result := RecordedRoot(Scope);
+  if (Result <> '') and not UsableFolderPath(Result) then begin
+    Log(GameFolder + ' Setup: battletech-root.txt names ' + Result + ', not a folder path: the default family folder is used');
+    Result := '';
+  end;
   if (Result <> '') and not (DirExists(Result) or DirExists(ExtractFileDir(RemoveBackslashUnlessRoot(Result)))) then Result := '';
   if IsAdminInstallMode() and (Scope <> 'all') then Result := '';
   if not IsAdminInstallMode() and (Scope = 'all') then Result := '';
@@ -253,6 +350,15 @@ begin
   if SaveStringsToUTF8FileWithoutBOM(Temp, Lines, False) then begin
     DeleteFile(FileName);
     if not RenameFile(Temp, FileName) then DeleteFile(Temp);
+  end;
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+  if RefuseOtherScope(GameFolder, '{11AFD380-EF35-4002-81BC-7312A6971E0F}_is1') then begin
+    Result := False;
+    exit;
   end;
 end;
 
