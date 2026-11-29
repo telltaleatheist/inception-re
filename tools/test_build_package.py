@@ -196,6 +196,40 @@ class X86Copy(unittest.TestCase):
             subprocess.run(["codesign", "--verify", str(copy.parent.parent.parent)], check=True)
 
 
+@unittest.skipIf(sys.platform != "darwin", "A Mac's apps and signatures")
+class UnlaunchedCopy(unittest.TestCase):
+    """What the Mac smoke starts in place of the app: a launched notarized bundle can't be stapled (Error 73)."""
+
+    def app(self, d):
+        app = Path(d) / "app/Inception Rebuild.app"
+        program = app / "Contents/MacOS" / build_package.PROGRAM
+        program.parent.mkdir(parents=True)
+        shutil.copyfile("/usr/bin/true", program)
+        program.chmod(0o755)
+        with open(app / "Contents/Info.plist", "wb") as f:
+            plistlib.dump({"CFBundleExecutable": build_package.PROGRAM, "CFBundleIdentifier": "test.chi",
+                           "CFBundlePackageType": "APPL"}, f)
+        subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True, capture_output=True)
+        return app
+
+    def test_a_copy_elsewhere_signed_as_the_app_is(self):
+        with tempfile.TemporaryDirectory() as d:
+            app = self.app(d)
+            (Path(d) / "out").mkdir()
+            copy = build_package.unlaunched_copy(app, Path(d) / "out")
+            self.assertEqual(copy, Path(d) / "out" / app.name)
+            self.assertEqual(build_package.cdhash(copy), build_package.cdhash(app))
+
+    def test_break_a_copy_signed_otherwise_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            app = self.app(d)
+            (Path(d) / "out").mkdir()
+            real = build_package.cdhash
+            with patch.object(build_package, "cdhash", lambda b: real(b) + ("x" if Path(b).parent.name == "out" else "")):
+                with self.assertRaisesRegex(RuntimeError, "isn't signed as the app is"):
+                    build_package.unlaunched_copy(app, Path(d) / "out")
+
+
 class FilesRecord(unittest.TestCase):
     def test_the_files_record_is_checked(self):
         with tempfile.TemporaryDirectory() as d:

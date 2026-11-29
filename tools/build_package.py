@@ -106,6 +106,33 @@ def sign_app(root, app, frameworks, exe, entitlements):
     run("codesign", "--verify", "--deep", "--strict", str(app))
 
 
+def cdhash(bundle):
+    """The code directory hash codesign gives `bundle`."""
+    said = subprocess.run(["codesign", "-dvvv", str(bundle)], capture_output=True, text=True, check=True).stderr
+    found = re.search(r"^CDHash=([0-9a-f]+)$", said, re.M)
+    if not found:
+        raise RuntimeError(f"No CDHash for {bundle}")
+    return found.group(1)
+
+
+def unlaunched_copy(app, folder):
+    """A ditto copy of `app` in `folder`, refused unless its code directory hash is the app's: what a smoke starts in
+    place of the app."""
+    copy = Path(folder) / app.name
+    run("ditto", str(app), str(copy))
+    if cdhash(copy) != cdhash(app):
+        raise RuntimeError(f"The copy of {app.name} isn't signed as the app is")
+    return copy
+
+
+def notarize_app(root, app):
+    """With a Developer ID, the kit's `notarize`: the app notarized and its ticket stapled before any image is made of
+    it, so the image carries a stapled app. Nothing has started the app (the smoke runs an unlaunched copy). Without
+    one, nothing."""
+    if developer_id():
+        run(str(root / SIGNER), "notarize", str(app))
+
+
 def notarize_dmg(root, dmg, app):
     """With a Developer ID, the kit's `dmg`: the dmg signed, notarized (refused unless Apple accepts
     it), its ticket stapled to it and to the app, and Gatekeeper's verdict checked. Without one,
@@ -776,9 +803,14 @@ def package_mac(root, build, sdl, output, label, game, universal=True):
     # Signed before the smoke test, so a release's hardened runtime is what is started.
     sign_app(root, app, frameworks, exe, str(root / "tools/package/chi.entitlements"))
     check_files_record(resources)
-    smoke(exe, game)
-    if universal:
-        smoke_x86_64(exe, game)
+    # Smoked on an unlaunched copy (the same code directory hash), never the app itself: macOS protects a launched
+    # bundle once its code is notarized, and the staple then fails (Error 73).
+    with tempfile.TemporaryDirectory(prefix="chi-own-signature-") as folder:
+        copy = unlaunched_copy(app, folder)
+        smoke(copy / "Contents/MacOS" / PROGRAM, game)
+        if universal:
+            smoke_x86_64(copy / "Contents/MacOS" / PROGRAM, game)
+    notarize_app(root, app)  # stapled before the image is made of it
 
     dmg = output / f"{STEM}-{label}-mac.dmg"
     dmg_stage = output / "dmg"

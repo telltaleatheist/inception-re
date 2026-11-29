@@ -371,6 +371,8 @@ Check check_install(const std::string& dir) {
         if (fs::is_regular_file(dir, ec)) return check_amiga(dir);
         return c.why = "no such folder", c;
     }
+    // A put-in-place stopped part way (the kit's fill mark in it): finished first, from a stage that was whole.
+    if (rekit::filling(dir)) rekit::finish_fill(dir);
     const std::string btech = any_case(dir, "BTECH.EXE");
     if (btech.empty()) return check_amiga(dir);
     c.version = btech_version(read_start(btech, 1u << 20));
@@ -586,15 +588,20 @@ Installed install(const rekit::Found& found, const std::string& out_dir, const P
         return fail("That is not " + std::string(kTitle) + ": nothing was copied.");
     if (out_dir.empty()) return fail("There is no folder to copy the game into.");
     std::error_code ec;
-    const fs::path dest(out_dir), tmp(out_dir + ".new");
-    fs::path fresh = tmp;  // the folder swapped in
-    // tmp is ours only when it carries the marker (an earlier run's, stopped); else it is the player's.
-    if (fs::exists(tmp, ec)) {
+    // When the install folder is there (a Setup's, which may be the one folder a player can change: an all-users
+    // install), the copy is made inside it and put in place there (rekit::put_in_folder): nothing is written beside it
+    // and it keeps its own rights. Only a missing one is made by a swap from <out_dir>.new beside it.
+    const fs::path dest(out_dir), tmp(rekit::stage_folder(out_dir));
+    const bool inside = tmp != fs::path(out_dir + ".new");
+    fs::path fresh = tmp;  // the folder put in place
+    // Beside: tmp is ours only when it carries the marker (an earlier run's, stopped); else it is the player's. Inside,
+    // an earlier run's stage is the kit's to clear, by its name.
+    if (!inside && fs::exists(tmp, ec)) {
         if (!fs::exists(tmp / kInstallMarker, ec))
             return fail("The folder " + tmp.string() + " is in the way: move it away first.");
         fs::remove_all(tmp, ec);
     }
-    fs::create_directories(dest.parent_path(), ec);
+    if (!fs::exists(dest, ec)) fs::create_directories(dest.parent_path(), ec);
 
     if (found.label == kAmigaDisk) {
         // On a disk image: its game files written out, and nothing else that is on the disk.
@@ -626,12 +633,15 @@ Installed install(const rekit::Found& found, const std::string& out_dir, const P
             return fail("The folder " + src + " holds far more than " + std::string(kTitle) +
                         ", which is under 2 MB: nothing was copied. Put the game's files in a folder of "
                         "their own and pick that.");
-        // The kit makes the folder it copies into, so that is one inside tmp: tmp has its marker from
-        // the start, and a copy broken off doesn't leave a folder the next setup can't tell is ours.
-        fs::create_directories(tmp, ec);
-        if (ec) return fail("Could not make " + tmp.string() + ": " + ec.message() + ".");
-        std::ofstream(tmp / kInstallMarker) << "Being copied from " << src << " by the setup.\n";
-        fresh = tmp / "game";
+        // Beside, the kit makes the folder it copies into, so that is one inside tmp: tmp has its marker from
+        // the start, and a copy broken off doesn't leave a folder the next setup can't tell is ours. Inside, into
+        // the stage itself.
+        if (!inside) {
+            fs::create_directories(tmp, ec);
+            if (ec) return fail("Could not make " + tmp.string() + ": " + ec.message() + ".");
+            std::ofstream(tmp / kInstallMarker) << "Being copied from " << src << " by the setup.\n";
+            fresh = tmp / "game";
+        }
         const rekit::CopyResult c =
             rekit::copy_folder(src, fresh.string(), [&](std::uint64_t done, std::uint64_t total, const std::string& f) {
                 return !progress || progress(total ? double(done) / double(total) : 0.0, f);
@@ -712,7 +722,8 @@ Installed install(const rekit::Found& found, const std::string& out_dir, const P
         fs::remove_all(tmp, ec);
         return fail("The copy is not a version of the game the rebuild plays: nothing was changed.");
     }
-    if (!rekit::swap_in_folder(fresh.string(), dest.string(), kInstallMarker, ec)) {
+    if (!(inside ? rekit::put_in_folder(fresh.string(), dest.string(), kInstallMarker, ec)
+                 : rekit::swap_in_folder(fresh.string(), dest.string(), kInstallMarker, ec))) {
         const std::string why = ec.message();
         fs::remove_all(tmp, ec);
         return fail("Could not put the game in " + dest.string() + " (" + why + "): nothing was changed.");

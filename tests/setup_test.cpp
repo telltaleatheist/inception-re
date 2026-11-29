@@ -12,11 +12,15 @@
 // CHR_AMIGA_COPY, when set, names an Amiga copy for its parts.
 //
 //     setup_test <work folder> [<game folder>]
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#endif
 #include "setup/setup.h"
 #include "setup/versions.h"
 #include "formats/sha256.h"
 
 #include <rekit/archive.h>
+#include <rekit/files.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -437,6 +441,31 @@ void with_game(const fs::path& work, const fs::path& game) {
     check(fs::exists(out / setup::kInstallMarker), "our install carries its marker");
     r = setup::install(f, out.string());
     check(r.ok, "installing again replaces our own install");
+#if !defined(_WIN32)
+    // An install folder that is there, in a folder the setup can't write (an all-users Setup's {app}, where only
+    // install\ is the player's to change): filled inside it, the folder itself kept, nothing written beside it.
+    {
+        const fs::path app = work / "allusers", aout = app / "install";
+        fs::create_directories(aout);
+        fs::permissions(app, fs::perms::owner_read | fs::perms::owner_exec | fs::perms::group_read | fs::perms::group_exec |
+                                 fs::perms::others_read | fs::perms::others_exec);
+        struct stat before{}, after{};
+        ::stat(aout.c_str(), &before);
+        r = setup::install(f, aout.string());
+        ::stat(aout.c_str(), &after);
+        const auto beside = [&] { return std::distance(fs::directory_iterator(app), fs::directory_iterator()); };
+        check(r.ok && fs::exists(aout / "BTECH.EXE") && fs::exists(aout / setup::kInstallMarker),
+              "set up inside a Setup's install folder");
+        check(before.st_ino == after.st_ino && beside() == 1, "the install folder itself is kept, and nothing is written beside it");
+        check(!fs::exists(aout / rekit::kFillStage) && !fs::exists(aout / rekit::kFillOld) && !fs::exists(aout / rekit::kFillMark),
+              "none of the put-in-place's own names are left");
+        r = setup::install(f, aout.string());
+        ::stat(aout.c_str(), &after);
+        check(r.ok && before.st_ino == after.st_ino && beside() == 1 && fs::exists(aout / "BTECH.EXE"),
+              "an older copy of ours there is replaced inside the same folder");
+        fs::permissions(app, fs::perms::owner_all);
+    }
+#endif
 
     // Stopped in mid copy: nothing left; and all the while the staging folder is marked ours.
     bool marked = true;
