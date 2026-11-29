@@ -87,6 +87,16 @@ def main():
     if not chosen or (a.sequences and len(chosen) != len(set(a.sequences))):
         sys.exit("no such sequence")
     failures = 0
+    # chr imports the game's data into --data on a start that finds none there (or an older import) and says so on
+    # stderr. The runs below go in parallel on that one folder, so in a fresh build folder some of them would import
+    # and some not, and a sequence's stderr would differ straight and kept. So it is imported here, once, first.
+    imported = subprocess.run([a.program, "--import", "--game-dir", a.game, "--data-dir", a.data, "--save-dir",
+                               os.path.join(work, "import-saves")],
+                              env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy", CHR_HIDDEN="1"),
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+    if imported.returncode != 0:
+        print("FAIL the import first: exit %d: %s" % (imported.returncode, (imported.stdout + imported.stderr)[-200:]))
+        return 1
 
     def both(sequence):
         return sequence[0], play(a, work, sequence, False), play(a, work, sequence, True)
