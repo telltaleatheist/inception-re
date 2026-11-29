@@ -571,6 +571,20 @@ std::string read_all(const fs::path& p) {
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
+// The player's folder under an account name outside ASCII (Zoë, 日本): a save brought into it whole.
+void brought_saves_unicode(const fs::path& work) {
+    const fs::path base = work / fs::path(u8"Zo\u00eb \u65e5\u672c"), game = base / "dos", saves = base / "saves";
+    const auto utf8 = [](const fs::path& p) {
+        const auto u = p.u8string();
+        return std::string(u.begin(), u.end());
+    };
+    const std::string save = std::string(1, '\x0c') + std::string(3912, 'u');
+    write(game / "Game1", save);
+    const setup::BroughtSaves b = setup::bring_saves(utf8(game), utf8(saves));
+    check(b.copied == std::vector<std::string>{"Game1"} && read_all(saves / "Game1") == save,
+          "bring: into a player's folder named with \u00e9 and \u65e5\u672c, byte for byte");
+}
+
 // setup::bring_saves on stand-in saves: a slot the player's folder lacks copied, never over one
 // there, only a saved game's size and mark, any case, the copy never changed.
 void brought_saves(const fs::path& work) {
@@ -610,6 +624,7 @@ int main(int argc, char** argv) {
     fs::create_directories(work);
     game_free(work / "free");
     brought_saves(work / "brought");
+    brought_saves_unicode(work / "brought-unicode");
     in_the_way(work / "way");
     old_names(work / "names");
     other_versions(work / "versions");
