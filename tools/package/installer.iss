@@ -156,11 +156,14 @@ var
 begin
   Result := False;
   if Length(Dir) < 3 then exit;
-  if not ((Copy(Dir, 2, 2) = ':\') and (Pos(Uppercase(Copy(Dir, 1, 1)), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') > 0)) and
-     (Copy(Dir, 1, 2) <> '\\') then exit;
+  { Each character compared as itself: Pos(C, '...') takes a Char through the ANSI code page, so a letter outside it
+    (日, Cyrillic on a Western one) became '?' and matched (bt dev 2, case 3c). }
+  C := Dir[1];
+  if not (((Copy(Dir, 2, 2) = ':\') and (((Ord(C) >= Ord('A')) and (Ord(C) <= Ord('Z'))) or ((Ord(C) >= Ord('a')) and (Ord(C) <= Ord('z'))))) or
+          (Copy(Dir, 1, 2) = '\\')) then exit;
   for I := 1 to Length(Dir) do begin
     C := Dir[I];
-    if (Ord(C) < 32) or (Pos(C, '<>"|?*') > 0) or ((C = ':') and (I <> 2)) then exit;
+    if (Ord(C) < 32) or (C = '<') or (C = '>') or (C = '"') or (C = '|') or (C = '?') or (C = '*') or ((C = ':') and (I <> 2)) then exit;
   end;
   Result := True;
 end;
