@@ -62,6 +62,7 @@
 #include "game/text_provider.h"
 #include "game/town.h"
 #include "platform/map_layer.h"
+#include "platform/log_streams.h"
 #include "platform/menu_layer.h"
 #include "platform/original_assets.h"
 #include "platform/overhead_layer.h"
@@ -460,10 +461,8 @@ int begin(int argc, char** argv, Options& options) {
     // beside the saves.
     if (argc == 1 || options.then_play) {
         const auto log = options.data_dir / "chi.log";
-        // Both append, so neither writes over what the other wrote.
-        if (std::freopen(log.string().c_str(), "w", stdout) && std::freopen(log.string().c_str(), "a", stdout) &&
-            std::freopen(log.string().c_str(), "a", stderr))
-            std::setvbuf(stderr, nullptr, _IONBF, 0);
+        // Every line kept, whoever writes it (src/platform/log_streams.cpp).
+        chr::platform::log_streams_to(log.string());
     }
     if (options.save_dir.empty())
         chr::platform::tell_left_saves(options.data_dir.string(), chr::setup::old_page(), no_player(argc, argv));

@@ -193,6 +193,11 @@ add_executable(setup_test tests/setup_test.cpp)
 target_link_libraries(setup_test PRIVATE chrsetup)
 add_test(NAME setup COMMAND setup_test "${CMAKE_BINARY_DIR}/setup_work" "${CHR_GAME_DIR}")
 
+# The log keeps every line whoever writes it (src/platform/log_streams.cpp); its file in the build folder.
+add_executable(log_streams_test tests/log_streams_test.cpp src/platform/log_streams.cpp)
+target_include_directories(log_streams_test PRIVATE src)
+add_test(NAME log_streams COMMAND log_streams_test "${CMAKE_BINARY_DIR}/log_streams_test.log")
+
 # The platform layer: SDL3 window, rendering and the asset provider.
 if(TARGET SDL3::SDL3)
   set(SDL3_FOUND TRUE)
@@ -202,6 +207,7 @@ endif()
 if(SDL3_FOUND)
   add_library(chrplatform STATIC
     src/platform/map_layer.cpp
+    src/platform/log_streams.cpp
     src/platform/menu_layer.cpp
     src/platform/original_assets.cpp
     src/platform/overhead_layer.cpp
