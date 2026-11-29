@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -38,6 +39,107 @@ class Names(unittest.TestCase):
     def test_a_bad_label_is_refused_before_anything_is_built(self):
         with self.assertRaises(ValueError):
             build_package.package(Path("."), Path("b"), Path("s"), Path("d"), "../x")
+
+    def test_release_names(self):
+        for label, stem, setup, old in (("chi-v1.3.0", "Inception-v1.3.0", "Inception-Setup-v1.3.0", "CHI-Rebuild-chi-v1.3.0-mac.dmg"),
+                                        ("1.3.0-test.436522e", "Inception-1.3.0-test.436522e",
+                                         "Inception-Setup-1.3.0-test.436522e", "CHI-Rebuild-1.3.0-test.436522e-mac.dmg")):
+            self.assertEqual((build_package.file_stem(label), build_package.setup_stem(label),
+                              build_package.old_name(label, "mac.dmg")), (stem, setup, old))
+
+    def test_the_program_asks_its_update_for_the_names_packaging_makes(self):
+        # src/platform/sdl_setup.cpp's release_file, each kind's pattern with {version} as the release's X.Y.Z.
+        source = (ROOT / "src/platform/sdl_setup.cpp").read_text(encoding="utf-8")
+        body = source[source.index("std::string release_file(rekit::InstallKind kind)"):]
+        body = body[:body.index("\n}\n")]
+        asked = {p.replace("{version}", "1.3.0") for p in re.findall(r'return "([^"]+)";', body)}
+        stem = build_package.file_stem("chi-v1.3.0")
+        made = {build_package.setup_stem("chi-v1.3.0") + ".exe", f"{stem}-mac.dmg", f"{stem}-x86_64.AppImage",
+                f"{stem}-win64.zip", f"{stem}-linux-x86_64.tar.gz"}
+        self.assertEqual(asked - {""}, made)
+        # No release file name anywhere else in the program's setup: the update asks release_file only.
+        self.assertEqual(re.findall(r'"(?:Inception|CHI-Rebuild)-[^"]*"', source.replace(body, "")), [])
+        self.assertIn("release_file(h.install)", source)
+
+    def test_the_setup_is_named_by_setup_stem(self):
+        with tempfile.TemporaryDirectory() as d:
+            output = Path(d)
+            setup = output / "Inception-Setup-v1.3.0.exe"
+            with patch.object(build_package, "find_iscc", return_value="iscc"), \
+                    patch.object(build_package, "run", side_effect=lambda *args: setup.write_bytes(b"setup")) as iscc:
+                build_package.windows_installer(output, output / "stage", output, "chi-v1.3.0")
+            self.assertIn("/DStem=Inception-Setup-v1.3.0", iscc.call_args[0])
+            self.assertTrue(Path(str(setup) + ".sha256").is_file())
+        iss = (ROOT / "tools/package/installer.iss").read_text(encoding="utf-8")
+        self.assertIn("OutputBaseFilename={#Stem}\n", iss)
+        self.assertIn('#define Stem "Inception-Setup-v" + AppVersion', iss)
+
+
+class MacImages(unittest.TestCase):
+    """The disk images' folders: the new name's holds the game's folder, the old name's the app at its top."""
+
+    def stage(self, folder):
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory)
+        app = directory / "Inception Rebuild.app"
+        write(app / "Contents/MacOS/chi", "chi")
+        readme = directory / "README.txt"
+        write(readme, "r")
+        copy = lambda tool, source, target: shutil.copytree(source, target)  # ditto's copy, without ditto
+        with patch.object(build_package, "run", side_effect=copy):
+            staged = build_package.stage_dmg(directory / "dmg", app, readme, folder)
+        return directory / "dmg", staged, sorted(p.name for p in (directory / "dmg").iterdir())
+
+    def test_the_new_image_holds_the_games_folder(self):
+        stage, staged, top = self.stage(build_package.APP_NAME)
+        self.assertEqual(top, ["Applications", "Inception Rebuild", "Read me.txt"])
+        self.assertEqual(staged, stage / "Inception Rebuild/Inception Rebuild.app")
+        self.assertEqual([p.name for p in (stage / "Inception Rebuild").iterdir()], ["Inception Rebuild.app"])
+        self.assertTrue((staged / "Contents/MacOS/chi").is_file())
+        self.assertEqual(os.readlink(stage / "Applications"), "/Applications")
+
+    def test_the_old_name_image_is_flat(self):
+        stage, staged, top = self.stage(None)
+        self.assertEqual(top, ["Applications", "Inception Rebuild.app", "Read me.txt"])
+        self.assertEqual(staged, stage / "Inception Rebuild.app")
+
+
+class OldNames(unittest.TestCase):
+    """tools/package/old_names.py and sums.py on a folder of their own."""
+    tools = Path(__file__).resolve().parent / "package"
+
+    def tool(self, name, folder, *flags):
+        return subprocess.run([sys.executable, "-I", str(self.tools / name), *flags, str(folder)], capture_output=True, text=True)
+
+    def test_old_names_copies_every_file_but_the_image_and_checks_them_after_the_sums(self):
+        new = ["Inception-v1.3.0-win64.zip", "Inception-Setup-v1.3.0.exe", "Inception-v1.3.0-x86_64.AppImage",
+               "Inception-v1.3.0-linux-x86_64.tar.gz", "Inception-v1.3.0-mac.dmg"]
+        old = ["CHI-Rebuild-chi-v1.3.0-win64.zip", "CHI-Rebuild-chi-v1.3.0-Setup.exe", "CHI-Rebuild-chi-v1.3.0-x86_64.AppImage",
+               "CHI-Rebuild-chi-v1.3.0-linux-x86_64.tar.gz"]
+        flat = "CHI-Rebuild-chi-v1.3.0-mac.dmg"
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            for n in new:
+                (folder / n).write_bytes(n.encode())
+            # The old-name image is build_package.py's own: without it, no copies are made.
+            self.assertNotEqual(self.tool("old_names.py", folder).returncode, 0)
+            (folder / flat).write_bytes(b"the flat image")
+            made = self.tool("old_names.py", folder)
+            self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
+            for n, o in zip(new, old):
+                self.assertEqual((folder / o).read_bytes(), (folder / n).read_bytes())
+            self.assertEqual((folder / flat).read_bytes(), b"the flat image")
+            self.assertEqual(self.tool("old_names.py", folder, "--check").returncode, 1)  # no SHA256SUMS yet
+            summed = self.tool("sums.py", folder)
+            self.assertEqual(summed.returncode, 0, summed.stderr)
+            self.assertEqual(len((folder / "SHA256SUMS").read_text().splitlines()), 10)
+            checked = self.tool("old_names.py", folder, "--check")
+            self.assertEqual(checked.returncode, 0, checked.stdout)
+            # Broken: a copy that differs, then one that is gone.
+            (folder / old[0]).write_bytes(b"other")
+            self.assertIn("differs", self.tool("old_names.py", folder, "--check").stdout)
+            (folder / old[0]).unlink()
+            self.assertIn(f"{old[0]} is missing", self.tool("old_names.py", folder, "--check").stdout)
 
 
 class Staging(unittest.TestCase):
@@ -120,9 +222,9 @@ class LinuxLayout(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             archive = self.build(root)
-            self.assertEqual(archive.name, "CHI-Rebuild-1-test-linux-x86_64.tar.gz")
+            self.assertEqual(archive.name, "Inception-1-test-linux-x86_64.tar.gz")
             names = tarfile.open(archive).getnames()
-            top = "CHI-Rebuild-1-test-linux-x86_64/"
+            top = "Inception-1-test-linux-x86_64/"
             for name in ["chi", "libSDL3.so.0", *build_package.OUR_DATA, "README.txt", "licenses/SDL-LICENSE.txt"]:
                 self.assertIn(top + name, names)
             self.assertNotIn(top + "chr", names)
@@ -131,10 +233,10 @@ class LinuxLayout(unittest.TestCase):
             self.assertIn("  chi\n", record)
             self.assertIn("  " + build_package.KIT_SETTINGS + "\n", record)
             self.assertNotIn(build_package.FILES_RECORD, record)
-            unpacked = root / "dist/smoke/CHI-Rebuild-1-test-linux-x86_64/libSDL3.so.0"
+            unpacked = root / "dist/smoke/Inception-1-test-linux-x86_64/libSDL3.so.0"
             self.assertFalse(unpacked.is_symlink())
             self.assertEqual(unpacked.read_text(), "fixture library")
-            self.assertTrue((root / "dist/CHI-Rebuild-1-test-linux-x86_64.tar.gz.sha256").is_file())
+            self.assertTrue((root / "dist/Inception-1-test-linux-x86_64.tar.gz.sha256").is_file())
 
     def test_the_appimage_stops_without_an_icon(self):
         with tempfile.TemporaryDirectory() as d:
@@ -269,7 +371,7 @@ class Marker(unittest.TestCase):
 class Archives(unittest.TestCase):
     def test_the_windows_zip_has_the_program_at_its_top(self):
         with tempfile.TemporaryDirectory() as d:
-            stage = Path(d) / "CHI-Rebuild-x-win64"
+            stage = Path(d) / "Inception-x-win64"
             for name in ["chi.exe", "SDL3.dll", "data/text/interface.json", "licenses/SDL-LICENSE.txt"]:
                 write(stage / name)
             archive = Path(d) / "x.zip"
@@ -278,7 +380,7 @@ class Archives(unittest.TestCase):
             self.assertIn("chi.exe", names)
             self.assertIn("SDL3.dll", names)
             self.assertIn("data/text/interface.json", names)
-            self.assertFalse(any(n.startswith("CHI-Rebuild") for n in names))
+            self.assertFalse(any(n.startswith("Inception") for n in names))
 
     def test_sha256sums_lists_every_file_but_the_notes(self):
         with tempfile.TemporaryDirectory() as d:

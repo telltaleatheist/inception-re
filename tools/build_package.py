@@ -3,17 +3,21 @@
     build_package.py --sdl SDL_SOURCE --label LABEL [--game GAME_DIR] [--this-arch] [--installer] [--appimage-tools DIR]
     build_package.py --smoke PACKAGE_DIR [--game GAME_DIR]
 
-One platform per run, this machine's (docs/RELEASING.md):
-  macOS    CHI-Rebuild-<label>-mac.dmg            Inception Rebuild.app, Contents/MacOS/chi: universal
-                                                  (arm64, x86_64), or this Mac's alone with --this-arch
-  Windows  CHI-Rebuild-<label>-win64.zip          chi.exe and SDL3.dll at the top level
-           CHI-Rebuild-<label>-Setup.exe          with --installer (Inno Setup)
-  Linux    CHI-Rebuild-<label>-linux-x86_64.tar.gz   chi and libSDL3.so.0 (the checks' form)
-           CHI-Rebuild-<label>-x86_64.AppImage    with --installer: usr/bin/chi (--appimage-tools, the
+One platform per run, this machine's (docs/RELEASING.md). A release tag's files are named for its X.Y.Z
+(Inception-v1.2.0-..., Inception-Setup-v1.2.0.exe), any other label's for the label (Inception-<label>-...):
+  macOS    Inception-v<X.Y.Z>-mac.dmg             "Inception Rebuild/" holding Inception Rebuild.app,
+                                                  Contents/MacOS/chi: universal (arm64, x86_64), or this
+                                                  Mac's alone with --this-arch; and its flat old-name image
+                                                  CHI-Rebuild-<label>-mac.dmg
+  Windows  Inception-v<X.Y.Z>-win64.zip           chi.exe and SDL3.dll at the top level
+           Inception-Setup-v<X.Y.Z>.exe           with --installer (Inno Setup)
+  Linux    Inception-v<X.Y.Z>-linux-x86_64.tar.gz   chi and libSDL3.so.0 (the checks' form)
+           Inception-v<X.Y.Z>-x86_64.AppImage     with --installer: usr/bin/chi (--appimage-tools, the
                                                   folder tools/deps/get_appimage_tools.sh fills)
 The build's program stays chr, which the tools and the reference rig run; the
-package names it chi. Every file made gets a .sha256 beside it; sums.py writes
-a release's SHA256SUMS over all of them.
+package names it chi. Every file made gets a .sha256 beside it; old_names.py
+adds the old names released copies ask for, and sums.py writes a release's
+SHA256SUMS over all of them.
 
 The saves' tests that need no game folder (savetests) are built and run with the
 program, and must pass; they are in no package.
@@ -44,7 +48,12 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parent / "package"))
 import served_setup  # noqa: E402
 
-STEM = "CHI-Rebuild"
+# The release's files (the kit's DESIGN.md, Release file names): Inception-v<X.Y.Z>-<platform> and
+# Inception-Setup-v<X.Y.Z>.exe. Every release up to 1.2.1 was CHI-Rebuild-<tag>-<platform>, and released copies ask
+# their update for that exact name: tools/package/old_names.py puts byte copies under those names in each release, and
+# the Mac's old-name image is its own flat one (package_mac).
+STEM = "Inception"
+OLD_STEM = "CHI-Rebuild"
 APP_NAME = "Inception Rebuild"
 PROGRAM = "chi"   # the shipped program; the build's target stays chr
 TARGET = "chr"
@@ -157,6 +166,24 @@ def program_version(label):
     """The version --status reports: a release tag's X.Y.Z (chi-v1.0.0 -> 1.0.0), else the label."""
     found = TAG.fullmatch(label)
     return found.group(1) if found else label
+
+
+def file_stem(label):
+    """Inception-v1.2.0 for the release tag chi-v1.2.0, Inception-<label> for any other build."""
+    version = program_version(label)
+    return f"{STEM}-v{version}" if version != label else f"{STEM}-{label}"
+
+
+def setup_stem(label):
+    """The Setup's name without .exe: Inception-Setup-v1.2.0 for chi-v1.2.0, Inception-Setup-<label> for any other
+    build."""
+    version = program_version(label)
+    return f"{STEM}-Setup-v{version}" if version != label else f"{STEM}-Setup-{label}"
+
+
+def old_name(label, suffix):
+    """The name every release up to 1.2.1 used: CHI-Rebuild-<label>-<suffix> (suffix "mac.dmg", "Setup.exe", ...)."""
+    return f"{OLD_STEM}-{label}-{suffix}"
 
 
 def configure_and_build(root, build, sdl, label, universal=True):
@@ -439,7 +466,7 @@ def same_path(a, b):
 # --- Windows ---
 
 def package_windows(root, build, sdl, output, label, game, installer):
-    name = f"{STEM}-{label}-win64"
+    name = f"{file_stem(label)}-win64"
     stage = output / name
     if stage.exists():
         shutil.rmtree(stage)
@@ -507,11 +534,11 @@ def find_iscc():
 
 
 def windows_installer(root, stage, output, label):
-    """CHI-Rebuild-<label>-Setup.exe from the staged folder (tools/package/installer.iss)."""
-    stem = f"{STEM}-{label}"
+    """Inception-Setup-v<X.Y.Z>.exe (setup_stem) from the staged folder (tools/package/installer.iss)."""
+    stem = setup_stem(label)
     run(find_iscc(), "/Qp", f"/DAppVersion={program_version(label)}", f"/DDist={stage.resolve()}",
         f"/DStem={stem}", f"/O{output.resolve()}", str(root / "tools/package/installer.iss"))
-    setup = output / f"{stem}-Setup.exe"
+    setup = output / f"{stem}.exe"
     if not setup.is_file():
         raise RuntimeError(f"Inno Setup made no {setup.name}")
     write_digest(setup)
@@ -540,10 +567,10 @@ def resolved_beside(executable, library):
 
 
 def package_linux(root, build, sdl, output, label, game, installer, tools):
-    """CHI-Rebuild-<label>-linux-x86_64.tar.gz: chi, SDL's library beside it (found through $ORIGIN) and the
+    """Inception-v<X.Y.Z>-linux-x86_64.tar.gz: chi, SDL's library beside it (found through $ORIGIN) and the
     rest of the zip's layout, smoke-tested from the unpacked archive (the checks' form; the release form is
     the AppImage). With `installer`, the AppImage too."""
-    name = f"{STEM}-{label}-linux-x86_64"
+    name = f"{file_stem(label)}-linux-x86_64"
     stage = output / name
     if stage.exists():
         shutil.rmtree(stage)
@@ -626,7 +653,7 @@ def check_runtime_notice(root, licenses):
 
 
 def appimage(root, stage, output, label, game, sdl, tools):
-    """CHI-Rebuild-<label>-x86_64.AppImage: usr/bin/chi with data/ beside it (SDL_GetBasePath), the
+    """Inception-v<X.Y.Z>-x86_64.AppImage: usr/bin/chi with data/ beside it (SDL_GetBasePath), the
     notices in usr/share/doc/chi (the runtime's in licenses/appimage-runtime), the libraries by linuxdeploy.
     `tools` holds linuxdeploy, appimagetool and the type-2 runtime as tools/deps/get_appimage_tools.sh pins
     them. The desktop entry's icon is tools/package/chi.png (ICONS.md)."""
@@ -654,7 +681,7 @@ def appimage(root, stage, output, label, game, sdl, tools):
     check_runtime_notice(root, doc / "licenses")
     write_files_record(root, bin_dir)  # after linuxdeploy (it changes the program), before the image and the smoke
     smoke(bin_dir / PROGRAM, game)
-    image = output / f"{STEM}-{label}-x86_64.AppImage"
+    image = output / f"{file_stem(label)}-x86_64.AppImage"
     run(str(tools / "appimagetool-x86_64.AppImage"), "--runtime-file", str(tools / "runtime-x86_64"), str(appdir),
         str(image), env=env)
     # Started without FUSE (a CI runner has none): the image unpacks itself and runs.
@@ -723,8 +750,26 @@ def build_rpaths(otool_lines):
     return list(dict.fromkeys(m.group(1) for m in found if m))
 
 
+def stage_dmg(stage, app, readme, folder):
+    """A disk image's folder: the game's folder `folder` holding only the app, or with folder None the app itself at
+    the top (flat: the old-name image, which released copies' updates read). The Applications link and the read-me
+    beside it. Returns the app's path in it."""
+    if stage.is_dir():
+        shutil.rmtree(stage)
+    elif stage.exists():
+        stage.unlink()
+    stage.mkdir()
+    holder = stage / folder if folder else stage
+    holder.mkdir(exist_ok=True)
+    run("ditto", str(app), str(holder / app.name))
+    (stage / "Applications").symlink_to("/Applications")
+    shutil.copy2(readme, stage / "Read me.txt")
+    return holder / app.name
+
+
 def package_mac(root, build, sdl, output, label, game, universal=True):
-    """Inception Rebuild.app and CHI-Rebuild-<label>-mac.dmg: the program in Contents/MacOS, data/ and the
+    """Inception Rebuild.app, Inception-v<X.Y.Z>-mac.dmg and its flat old-name image CHI-Rebuild-<label>-mac.dmg: the
+    program in Contents/MacOS, data/ and the
     notices in Contents/Resources (SDL_GetBasePath), SDL in Contents/Frameworks named @rpath, every binary
     signed ad hoc, or with a Developer ID and the dmg notarized (sign_app, notarize_dmg). Universal (arm64 and x86_64, checked with lipo), or with `universal` off this Mac's
     architecture alone (a local test)."""
@@ -812,25 +857,26 @@ def package_mac(root, build, sdl, output, label, game, universal=True):
             smoke_x86_64(copy / "Contents/MacOS" / PROGRAM, game)
     notarize_app(root, app)  # stapled before the image is made of it
 
-    dmg = output / f"{STEM}-{label}-mac.dmg"
-    dmg_stage = output / "dmg"
-    for old in (dmg_stage, dmg):
-        if old.is_dir():
-            shutil.rmtree(old)
-        elif old.exists():
-            old.unlink()
-    dmg_stage.mkdir()
-    run("ditto", str(app), str(dmg_stage / app.name))
-    (dmg_stage / "Applications").symlink_to("/Applications")
-    shutil.copy2(resources / "README.txt", dmg_stage / "Read me.txt")
-    check_paths(root, dmg_stage, root, sdl)
-    check_files_record(dmg_stage / app.name / "Contents/Resources")
-    run("hdiutil", "create", "-volname", APP_NAME, "-srcfolder", str(dmg_stage), "-ov", "-format", "UDZO", str(dmg),
-        stdout=subprocess.DEVNULL)
-    shutil.rmtree(dmg_stage)
-    notarize_dmg(root, dmg, app)  # stapling changes the dmg: its digest comes after
-    write_digest(dmg)
-    print(f"App: {app}\nDMG: {dmg}")
+    dmg = output / f"{file_stem(label)}-mac.dmg"
+    # Released copies (up to 1.2.1) update from CHI-Rebuild-<tag>-mac.dmg, and those before 1.2.0 take only an .app at
+    # its root: that image stays flat, its own image of the same signed app, never a byte copy of the new one.
+    flat = output / old_name(label, "mac.dmg")
+    # The new image: "Inception Rebuild/" holding only the app (the folder dragged to Applications is the game's), the
+    # Applications link and the read-me beside it.
+    for image, stage_name, folder in ((dmg, "dmg", APP_NAME), (flat, "dmg-flat", None)):
+        dmg_stage = output / stage_name
+        if image.exists():
+            image.unlink()
+        staged = stage_dmg(dmg_stage, app, resources / "README.txt", folder)
+        check_paths(root, dmg_stage, root, sdl)
+        check_files_record(staged / "Contents/Resources")
+        run("hdiutil", "create", "-volname", APP_NAME, "-srcfolder", str(dmg_stage), "-ov", "-format", "UDZO",
+            str(image), stdout=subprocess.DEVNULL)
+        shutil.rmtree(dmg_stage)
+    for image in (dmg, flat):
+        notarize_dmg(root, image, app)  # stapling changes the dmg: its digest comes after
+        write_digest(image)
+    print(f"App: {app}\nDMG: {dmg}\nDMG (old name, flat): {flat}")
     return dmg
 
 

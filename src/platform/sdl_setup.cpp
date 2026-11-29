@@ -397,18 +397,20 @@ rekit::InstallKind install_kind() {
 #endif
 }
 
-// The release's file an install of this kind updates from (tools/build_package.py names them).
+// The release's file an install of this kind updates from (tools/build_package.py names them; the kit's DESIGN.md,
+// Release file names): Inception-v<X.Y.Z>-<platform>, Inception-Setup-v<X.Y.Z>.exe. The signed catalog's "files" win
+// over these.
 std::string release_file(rekit::InstallKind kind) {
     using K = rekit::InstallKind;
     switch (kind) {
     case K::kWindowsSetupUser:
-    case K::kWindowsSetupMachine: return "CHI-Rebuild-{tag}-Setup.exe";
-    case K::kMacApp: return "CHI-Rebuild-{tag}-mac.dmg";
-    case K::kAppImage: return "CHI-Rebuild-{tag}-x86_64.AppImage";
+    case K::kWindowsSetupMachine: return "Inception-Setup-v{version}.exe";
+    case K::kMacApp: return "Inception-v{version}-mac.dmg";
+    case K::kAppImage: return "Inception-v{version}-x86_64.AppImage";
 #if defined(_WIN32)
-    case K::kFolder: return "CHI-Rebuild-{tag}-win64.zip";
+    case K::kFolder: return "Inception-v{version}-win64.zip";
 #else
-    case K::kFolder: return "CHI-Rebuild-{tag}-linux-x86_64.tar.gz";
+    case K::kFolder: return "Inception-v{version}-linux-x86_64.tar.gz";
 #endif
     default: return "";
     }

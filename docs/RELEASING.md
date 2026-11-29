@@ -66,12 +66,33 @@ program for it, the Mac app in each architecture's slice.
 
 | Platform | Made on | Files |
 |---|---|---|
-| macOS | a Mac | `CHI-Rebuild-<label>-mac.dmg`: `Inception Rebuild.app`, universal (arm64 and x86_64) from macOS 12; a release's signed with a Developer ID and notarized, a check build's ad hoc |
-| Windows x64 | Windows, MSVC | `CHI-Rebuild-<label>-win64.zip` (`chi.exe`, `SDL3.dll` and the MSVC runtime at the top level), and with `--installer` `CHI-Rebuild-<label>-Setup.exe` |
-| Linux x86-64 | Linux or WSL | `CHI-Rebuild-<label>-linux-x86_64.tar.gz` (the checks' form), and with `--installer` `CHI-Rebuild-<label>-x86_64.AppImage` |
+| macOS | a Mac | `Inception-vX.Y.Z-mac.dmg`: an `Inception Rebuild` folder holding `Inception Rebuild.app` (the folder dragged to Applications is the game's), and the flat old-name image `CHI-Rebuild-<label>-mac.dmg` (Old names); universal (arm64 and x86_64) from macOS 12; a release's signed with a Developer ID and notarized, a check build's ad hoc |
+| Windows x64 | Windows, MSVC | `Inception-vX.Y.Z-win64.zip` (`chi.exe`, `SDL3.dll` and the MSVC runtime at the top level), and with `--installer` `Inception-Setup-vX.Y.Z.exe` |
+| Linux x86-64 | Linux or WSL | `Inception-vX.Y.Z-linux-x86_64.tar.gz` (the checks' form), and with `--installer` `Inception-vX.Y.Z-x86_64.AppImage` |
+
+A release's files are named for its `chi-vX.Y.Z` tag's X.Y.Z, as above; a
+check build's carry its label in place of `vX.Y.Z` (`Inception-<label>-...`,
+`Inception-Setup-<label>.exe`).
+
+**Old names.** Every release up to 1.2.1 was `CHI-Rebuild-chi-vX.Y.Z-<platform>`
+(`-win64.zip`, `-Setup.exe`, `-mac.dmg`, `-x86_64.AppImage`,
+`-linux-x86_64.tar.gz`), and each of those copies asks its update for that
+exact name until the signed catalog's `chi` entry names the new ones in
+`files` (copies from 1.2.0 read it; `assets` keeps the old names, which
+released launchers read). So every release also carries its files under the
+old names: `tools/package/old_names.py <folder>` makes byte copies before
+`sums.py`, and `old_names.py --check <folder>` after it fails unless every new
+name has its old one, both in `SHA256SUMS`. The Mac's is no byte copy: a copy
+before 1.2.0 takes only an .app at the image's root, so `build_package.py`
+makes `CHI-Rebuild-<label>-mac.dmg` as its own flat image of the same signed
+app, notarized too. The catalog's `files` line goes up only once a release
+carrying the new names is live. A row of `old_names.py`'s list goes when the
+download counts show its old name is no longer fetched.
 
 Each file gets a `.sha256` beside it. For a release, put every platform's
-files in one folder and run `python3 -I tools/package/sums.py <folder>`.
+files in one folder, run `python3 -I tools/package/old_names.py <folder>`,
+then `python3 -I tools/package/sums.py <folder>`, then
+`python3 -I tools/package/old_names.py --check <folder>`.
 That writes one `SHA256SUMS` over them, which is what the launcher's updater
 reads.
 
@@ -125,7 +146,7 @@ of what the compiler writes (`CHR_TRIM_PATHS`).
   desktop shortcuts. Its uninstaller leaves the player's folder alone. The
   AppId is this project's own and stays the same in every version, so a new
   Setup upgrades in place.
-- **Linux**: every run makes `CHI-Rebuild-<label>-linux-x86_64.tar.gz`,
+- **Linux**: every run makes `Inception-vX.Y.Z-linux-x86_64.tar.gz`,
   the checks' form. It holds `chi` with `libSDL3.so.0` beside it (found
   through `$ORIGIN`, which `ldd` confirms on the unpacked copy) and the rest
   of the zip's layout, and is smoke-tested from the unpacked archive. The
@@ -211,10 +232,13 @@ a push to main doesn't cancel it.
    (`gh run download <run id>`), and check each file against its `.sha256`.
    The Mac artifact is the check build's, signed ad hoc: in its place, build
    the release's dmg on a Mac at the same commit with the signing identity
-   (above), then check it with `spctl -a -vv -t install` and
-   `xcrun stapler validate`.
-4. Write `SHA256SUMS` over the packages:
-   `python3 -I tools/package/sums.py <folder>`.
+   (above), with its flat old-name image beside it, then check both with
+   `spctl -a -vv -t install` and `xcrun stapler validate`.
+4. Make the old names' copies, write `SHA256SUMS` over every file, and check
+   both names:
+   `python3 -I tools/package/old_names.py <folder>`,
+   `python3 -I tools/package/sums.py <folder>`,
+   `python3 -I tools/package/old_names.py --check <folder>`.
 5. Tag the commit the run built `chi-vX.Y.Z`, and push the tag.
 6. Publish the release:
 
