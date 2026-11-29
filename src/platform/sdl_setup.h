@@ -36,9 +36,14 @@ std::function<void(const std::string& text)>& message_box();
 int guarded(const std::function<int()>& work, const std::function<bool()>& setup_only,
             const std::function<bool()>& unattended);
 
-// Where 1.0.0 left saved games under a name it misread (setup::left_saves), told to the player: in
-// the message box too while nothing is set up in `user`. Nothing is moved or changed.
+// Where 1.0.0 left saved games under a name it misread (setup::left_saves): brought into `user`
+// (setup::bring_saves) and told to the player, in the message box too while nothing is set up in
+// `user`. The old folder is left as it was.
 void tell_left_saves(const std::string& user, const setup::PageText& page, bool unattended);
+
+// The original's own saved games in the game files `game` (a DOS copy: Game1 to Game6 beside
+// BTECH.EXE) brought into `saves` (setup::bring_saves), a log line for each.
+void bring_dos_saves(const std::string& game, const std::string& saves);
 
 // --status: one JSON line on stdout, exit 0; no window, nothing written.
 // `given`: the game folder the run names (--game-dir, CHR_GAME_DIR), else

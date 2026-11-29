@@ -566,6 +566,40 @@ void other_versions(const fs::path& work) {
           "nothing named against an empty table");
 }
 
+std::string read_all(const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+// setup::bring_saves on stand-in saves: a slot the player's folder lacks copied, never over one
+// there, only a saved game's size and mark, any case, the copy never changed.
+void brought_saves(const fs::path& work) {
+    const fs::path game = work / "dos", saves = work / "saves";
+    const auto save = [](char fill) { return std::string(1, '\x0c') + std::string(3912, fill); };
+    check(setup::bring_saves((work / "none").string(), saves.string()).copied.empty() && !fs::exists(saves),
+          "bring: no copy, nothing made");
+    write(game / "BTECH.EXE", "x");
+    write(game / "Game1", save('a'));
+    write(game / "GAME2", save('b'));          // any case in the copy
+    write(game / "Game3", "not a saved game");  // the wrong size
+    write(game / "Game4", std::string(3913, 'x'));  // no mark
+    write(game / "Game5", save('e'));
+    write(game / "Game7", save('g'));  // no such slot
+    write(saves / "Game5", "the player's own");
+    const setup::BroughtSaves b = setup::bring_saves(game.string(), saves.string());
+    check(b.copied == std::vector<std::string>{"Game1", "Game2"} && b.failed.empty(), "bring: the two saves copied");
+    check(read_all(saves / "Game1") == save('a') && read_all(saves / "Game2") == save('b'), "bring: byte for byte");
+    check(b.kept == std::vector<std::string>{"Game5"} && read_all(saves / "Game5") == "the player's own",
+          "bring: never over the player's save");
+    check(!fs::exists(saves / "Game3") && !fs::exists(saves / "Game4") && !fs::exists(saves / "Game7") &&
+              !fs::exists(saves / "Game1.part"),
+          "bring: no other file, no .part left");
+    check(read_all(game / "Game1") == save('a') && read_all(game / "GAME2") == save('b'), "bring: the copy as it was");
+    const setup::BroughtSaves again = setup::bring_saves(game.string(), saves.string());
+    check(again.copied.empty() && again.kept == std::vector<std::string>{"Game5"}, "bring: a second start copies nothing");
+    check(setup::bring_saves(saves.string(), saves.string()).copied.empty(), "bring: the saves' own folder, nothing");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -575,6 +609,7 @@ int main(int argc, char** argv) {
     fs::remove_all(work, ec);  // the test's own folder (the build's setup_work)
     fs::create_directories(work);
     game_free(work / "free");
+    brought_saves(work / "brought");
     in_the_way(work / "way");
     old_names(work / "names");
     other_versions(work / "versions");

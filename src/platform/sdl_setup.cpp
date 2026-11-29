@@ -495,9 +495,31 @@ void tell_left_saves(const std::string& user, const setup::PageText& page, bool 
     if (left.empty()) return;
     std::error_code ec;
     const bool set_up = std::filesystem::exists(std::filesystem::path(user) / setup::kSettingsFile, ec);
-    tell_player("Saved games from version 1.0.0 are in " + left + ". This version keeps them in " + user +
-                    ". Nothing was moved. To go on with them, copy Game1 to Game6 from the first folder to the second.",
-                unattended || set_up);
+    const setup::BroughtSaves b = setup::bring_saves(left, user);
+    const auto list = [](const std::vector<std::string>& names) {
+        std::string s;
+        for (const std::string& n : names) s += (s.empty() ? "" : ", ") + n;
+        return s;
+    };
+    std::string text = "Saved games from version 1.0.0 were in " + left + ".";
+    if (!b.copied.empty()) text += " Copied into " + user + ": " + list(b.copied) + ". That folder is left as it was.";
+    if (!b.failed.empty())
+        text += " Not copied (" + list(b.failed) + "): copy them from the first folder to " + user + " to go on with them.";
+    if (b.copied.empty() && b.failed.empty()) return;
+    tell_player(text, unattended || set_up);
+}
+
+void bring_dos_saves(const std::string& game, const std::string& saves) {
+    const setup::BroughtSaves b = setup::bring_saves(game, saves);
+    for (const std::string& n : b.copied)
+        std::fprintf(stderr, "setup: the original's save %s copied from %s into %s (left there as it was)\n", n.c_str(),
+                     game.c_str(), saves.c_str());
+    for (const std::string& n : b.kept)
+        std::fprintf(stderr, "setup: the original's save %s stays in %s; the game plays yours in %s\n", n.c_str(),
+                     game.c_str(), saves.c_str());
+    for (const std::string& n : b.failed)
+        std::fprintf(stderr, "setup: the original's save %s in %s could not be copied; tried again next start\n", n.c_str(),
+                     game.c_str());
 }
 
 bool setup_hooks_allowed(bool setup_only) {
