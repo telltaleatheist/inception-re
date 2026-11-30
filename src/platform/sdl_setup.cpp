@@ -721,6 +721,10 @@ rekit::sdl::MenuHooks menu_hooks(const std::string& game, const std::string& use
     u.keys = {setup::kCatalogKey};
     // Looked for when the backup is made, not now: a slot first saved during this start is in it too.
     u.keep_now = [user, saves] { return update_keep(user, saves); };
+    // The install and update counts (the kit's docs/counts.md; README, Privacy): the signed catalog's address when the
+    // start's check read one, else the site's; send_counts=0 in settings.ini sends none.
+    u.counts_url = "https://reverse-engineered.com/launcher/hit";
+    u.counts_on = [user] { return setup::counts_on(user); };
     return h;
 }
 

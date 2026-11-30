@@ -34,7 +34,9 @@ never merged). An older one beside it is left as it is. If the rename fails
 start, and the move is tried again at the next one.
 
 `settings.ini` holds `game_folder=<the game's files>`, written when the setup
-chooses the folder. Other lines in it are kept.
+chooses the folder. Other lines in it are kept. `send_counts=0` there turns
+off the install and update counts (README, Privacy); without the line, or
+with 1, they are on.
 
 ## Names on Windows
 

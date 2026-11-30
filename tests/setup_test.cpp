@@ -179,6 +179,24 @@ void game_free(const fs::path& work) {
           "game_folder written, the other lines kept");  // a text file: CRLF on Windows
     check(setup::remembered_folder((work / "absent").string()).empty(), "no settings.ini: no game_folder");
 
+    // settings.ini's send_counts: on without it; the last line decides; only 1, true, yes or on keep it on.
+    check(setup::counts_on((work / "absent").string()), "no settings.ini: the counts on");
+    check(setup::counts_on((work / "ini").string()), "no send_counts line: the counts on");
+    const auto counts = [&](const std::string& text) {
+        write(work / "counts" / setup::kSettingsFile, text);
+        return setup::counts_on((work / "counts").string());
+    };
+    check(!counts("game_folder=/x\nsend_counts=0\n"), "send_counts=0: off");
+    check(!counts("  send_counts = 0 \r\n"), "send_counts = 0, spaces and CRLF: off");
+    check(counts("send_counts=1\n") && counts("send_counts=Yes\n"), "send_counts=1 or yes: on");
+    check(!counts("send_counts=no\n") && !counts("send_counts=\n") && !counts("send_counts=2\n"),
+          "send_counts=no, empty or 2: off");
+    check(!counts("send_counts=1\nsend_counts=0\n") && counts("send_counts=0\nsend_counts=1\n"), "the last line decides");
+    check(counts("send_countsx=0\n; send_counts=0\n"), "another key or a comment: still on");
+    write(work / "counts" / setup::kSettingsFile, "send_counts=0\n");
+    check(setup::remember_folder((work / "counts").string(), "/c") && !setup::counts_on((work / "counts").string()),
+          "remember_folder keeps send_counts=0");
+
     // Folders that are not the game, and another version's.
     write(work / "notgame" / "README.TXT", "x");
     write(work / "other" / "BTECH.EXE", std::string(1000, 'x'));

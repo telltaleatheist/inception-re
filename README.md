@@ -43,6 +43,14 @@ play it: the DOS version 1.03, which is the reference, or the Amiga version 2.3.
 Commodore 64 and Apple II copies are named but not played
 ([docs/versions.md](docs/versions.md)).
 
+## Privacy
+
+On its first start after an install or an update, the game sends one request to reverse-engineered.com so I can
+count installs and updates: the game (`chi`), the version it went from and to, who did it (`launcher=game` or
+`launcher`, `via=game`, `launcher` or `hand`, for a Setup, disk image or zip put over an older copy) and where the
+files came from (`src=github`, `mirror` or `none`). Nothing else is sent: no name, account, machine id or path. A line
+`send_counts=0` in `settings.ini`, in your data folder (the menu over the game opens it), turns it off.
+
 ## The rules
 
 This project is unofficial and non-commercial. It distributes none of the

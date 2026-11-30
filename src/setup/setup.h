@@ -186,6 +186,10 @@ std::string remembered_folder(const std::string& user, const PageText& page = ol
 // settings.ini's game_folder set to `dir`, its other lines kept. False when it can't be written.
 bool remember_folder(const std::string& user, const std::string& dir);
 
+// settings.ini's send_counts (the install and update counts; README, Privacy): on without the key, or when its last
+// line says 1, true, yes or on; any other value turns them off.
+bool counts_on(const std::string& user);
+
 // Installing what the kit's walk found into `out_dir`: a folder on disk
 // copied (rekit::copy_folder), an archive's game folder unpacked in one
 // forward read, an Amiga disk image's game files (find_amiga) written out;

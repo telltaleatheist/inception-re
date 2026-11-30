@@ -28,6 +28,12 @@ The game itself plays as in 1.0.1.
   new one, or one already marked as this game's.
 - **Windows: the game's log keeps every line.** A message written straight to
   the error stream could write over the lines before it.
+- **The game counts its installs and updates.** On its first start after an
+  install or an update it sends one request to reverse-engineered.com: the
+  game, the version it went from and to, who did it (the game, the launcher, or
+  you with a Setup, disk image or zip) and where the files came from. No name,
+  account, machine id or path. A line `send_counts=0` in `settings.ini`, in your
+  data folder, turns it off.
 - **The SETUP reminder shows at every start,** started from the launcher too,
   for a few seconds in the corner.
 - **Started from the launcher, the game shows UPDATE AVAILABLE in its corner

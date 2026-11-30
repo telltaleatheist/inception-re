@@ -578,6 +578,25 @@ bool remember_folder(const std::string& user, const std::string& dir) {
     return !ec;
 }
 
+bool counts_on(const std::string& user) {
+    if (user.empty()) return true;
+    std::ifstream in(fs::path(with_slash(user)) / kSettingsFile);
+    std::string line, value;
+    bool named = false;
+    while (std::getline(in, line)) {
+        const std::size_t start = line.find_first_not_of(" \t");
+        if (start == std::string::npos || line.compare(start, 11, "send_counts") != 0) continue;
+        const std::size_t eq = line.find_first_not_of(" \t", start + 11);
+        if (eq == std::string::npos || line[eq] != '=') continue;
+        std::string v = line.substr(eq + 1);
+        v.erase(0, std::min(v.size(), v.find_first_not_of(" \t")));
+        while (!v.empty() && std::isspace(static_cast<unsigned char>(v.back()))) v.pop_back();
+        for (char& c : v) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        value = v, named = true;
+    }
+    return !named || value == "1" || value == "true" || value == "yes" || value == "on";
+}
+
 Installed install(const rekit::Found& found, const std::string& out_dir, const Progress& progress) {
     Installed r;
     auto fail = [&r](const std::string& why) {
