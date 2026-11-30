@@ -179,7 +179,9 @@ def checks(program, env, scratch, kill=True):
     yield tree(copy) == before, "install: nothing copied or written into the player's copy"
     ini = (scratch / "user" / "settings.ini").read_text()
     yield "game_folder=" + str(copy) in ini, "install: the player's copy remembered in settings.ini (%s)" % ini.strip()
-    yield sorted(os.listdir(scratch / "user")) == ["settings.ini"], "install: nothing else made (%s)" % os.listdir(scratch / "user")
+    # rekit-first-setup.txt: the kit's note of a fresh setup, which the next start counts and takes (its docs/counts.md).
+    yield sorted(os.listdir(scratch / "user")) == ["rekit-first-setup.txt", "settings.ini"], \
+        "install: the kit's fresh-setup note, nothing else made (%s)" % sorted(os.listdir(scratch / "user"))
 
     # Names outside ASCII, one in Windows-1252 and one in no one code page: the folders are the ones named.
     for word in ("Zo\u00eb", "\u0141 \u65e5\u672c"):
