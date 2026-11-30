@@ -199,12 +199,12 @@ add_test(NAME chrtests COMMAND chrtests)
 # the verdicts, the install from a folder and an archive, --status's answer
 # writing nothing. Its game parts need the player's files (CHR_GAME_DIR).
 add_executable(setup_test tests/setup_test.cpp)
-target_link_libraries(setup_test PRIVATE chrsetup)
+target_link_libraries(setup_test PRIVATE chrsetup rekit_test_build)
 add_test(NAME setup COMMAND setup_test "${CMAKE_BINARY_DIR}/setup_work" "${CHR_GAME_DIR}")
 
 # Earlier Setups' folders (src/setup/old_installs.h): the table, the folders, twins through the kit.
 add_executable(old_installs_test tests/old_installs_test.cpp)
-target_link_libraries(old_installs_test PRIVATE chrsetup)
+target_link_libraries(old_installs_test PRIVATE chrsetup rekit_test_build)
 add_test(NAME old_installs COMMAND old_installs_test "${CMAKE_BINARY_DIR}/old_installs_work")
 
 # The log keeps every line whoever writes it (src/platform/log_streams.cpp); its file in the build folder.
@@ -244,14 +244,14 @@ if(SDL3_FOUND)
   # made of: what the packaging runs on each system (tools/build_package.py).
   # chrtests has them too.
   add_executable(savetests EXCLUDE_FROM_ALL tests/test_main.cpp tests/test_save_files.cpp)
-  target_link_libraries(savetests PRIVATE chrplatform)
+  target_link_libraries(savetests PRIVATE chrplatform rekit_test_build)
   target_compile_definitions(savetests PRIVATE CHR_DEFAULT_GAME_DIR=""
     CHR_TEST_SCRATCH="${CMAKE_BINARY_DIR}/save-test-scratch"
     CHR_INTERFACE_TEXT="${CMAKE_SOURCE_DIR}/data/text/interface.json")
 
   # What the platform draws, with SDL's software renderer on a surface: no window.
   add_executable(rendertests tests/test_main.cpp tests/test_renderer.cpp tests/test_start.cpp tests/test_menu_layer.cpp)
-  target_link_libraries(rendertests PRIVATE chrplatform)
+  target_link_libraries(rendertests PRIVATE chrplatform rekit_test_build)
   target_compile_definitions(rendertests PRIVATE CHR_DEFAULT_GAME_DIR="${CHR_GAME_DIR}" CHR_TEST_SCRATCH="${CMAKE_BINARY_DIR}/test-scratch"
     CHR_INTERFACE_TEXT="${CMAKE_SOURCE_DIR}/data/text/interface.json")
   add_test(NAME rendertests COMMAND rendertests)
@@ -260,7 +260,7 @@ if(SDL3_FOUND)
   # the kit's test key (no network); the zip it serves is built from the
   # player's files (CHR_GAME_DIR), else a stand-in.
   add_executable(setup_download_test tests/setup_download_test.cpp)
-  target_link_libraries(setup_download_test PRIVATE chrplatform)
+  target_link_libraries(setup_download_test PRIVATE chrplatform rekit_test_build)
   target_include_directories(setup_download_test PRIVATE
     extern/re-setup-kit/tests extern/re-setup-kit/third_party)
   target_compile_definitions(setup_download_test PRIVATE CHR_VERSION="${CHR_VERSION}")
