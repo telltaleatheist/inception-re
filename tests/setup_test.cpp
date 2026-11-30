@@ -206,10 +206,11 @@ void game_free(const fs::path& work) {
     set_env("HOME", (work / "home").string());
     fs::create_directories(work / "home");
     const rekit::Status st = setup::status({}, user.string(), (work / "alone" / "bin").string(), "test");
+    // In the made-up home too: the search after a copy that isn't the game looks in HOME (its Games folders, Wine).
+    const rekit::Status st2 = setup::status({(work / "older").string()}, user.string(), "", "test");
     set_env("HOME", home);
     check(st.game == "inception" && st.state == rekit::Status::kMissing, "status: inception, missing");
     check(!fs::exists(user), "break: status writes nothing (the player's folder not made)");
-    const rekit::Status st2 = setup::status({(work / "older").string()}, user.string(), "", "test");
     check(st2.state == rekit::Status::kIncomplete && st2.note.find(setup::kVersion) != std::string::npos,
           "status: another version is incomplete, the note names the version needed");
 

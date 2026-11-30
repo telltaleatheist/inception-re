@@ -131,6 +131,32 @@ def old_installs(a, work, base, env):
         shutil.rmtree(twins, ignore_errors=True)
 
 
+def program_copy(program, into):
+    """The built program with what its build folder holds for it (data/, setup-kit-settings.json), copied into `into`."""
+    os.makedirs(into)
+    src = os.path.dirname(os.path.abspath(program))
+    shutil.copy2(program, os.path.join(into, os.path.basename(program)))
+    for extra in ("data", "setup-kit-settings.json"):
+        if os.path.isdir(os.path.join(src, extra)):
+            shutil.copytree(os.path.join(src, extra), os.path.join(into, extra))
+        elif os.path.isfile(os.path.join(src, extra)):
+            shutil.copy2(os.path.join(src, extra), os.path.join(into, extra))
+    return os.path.join(into, os.path.basename(program))
+
+
+def copies_in_reach(program):
+    """The game copies the setup's search would find beside the program (rekit::install_candidates, find_install): its
+    folder and the one above, each looked into two levels down. Any BTECH.EXE there, named."""
+    found = []
+    here = os.path.dirname(os.path.abspath(program))
+    for place in dict.fromkeys([here, os.path.dirname(here)]):
+        for root, dirs, files in os.walk(place):
+            if os.path.relpath(root, place).count(os.sep) >= 2:
+                dirs[:] = []
+            found += [os.path.join(root, f) for f in files if f.lower() == "btech.exe"]
+    return sorted(set(found))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--program", required=True)
@@ -147,8 +173,19 @@ def main():
     for k in list(base):
         if k.startswith("REKIT_SETUP_") or k in ("CHR_DATA_DIR", "CHR_GAME_DIR", "CHR_SETUP_PICK"):
             base.pop(k)
+    # No run sees the machine's own folders: the player's, the family's records and the search's homes all follow HOME
+    # (APPDATA, LOCALAPPDATA on Windows; CFFIXED_USER_HOME for the Mac's own lookups).
     base.update(CHR_HIDDEN="1", SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy", SDL_RENDER_DRIVER="software",
-                HOME=home, APPDATA=home, XDG_DATA_HOME=os.path.join(home, "share"))
+                HOME=home, APPDATA=home, LOCALAPPDATA=home, XDG_DATA_HOME=os.path.join(home, "share"),
+                CFFIXED_USER_HOME=home)
+    # The program runs from a copy, as a package has it: the build's own folder is inside the repo, whose
+    # original/dos-1.03 the setup's search (the program's folder and the one above, two levels down) would find and
+    # answer with in the test copies' place.
+    a.program = program_copy(a.program, os.path.join(work, "program", "bin"))
+    near = copies_in_reach(a.program)
+    check(not near, "no copy of the game is in the search's reach of the program%s" % (": " + ", ".join(near) if near else ""))
+    if near:
+        return 1
 
     # --status with an empty home: one JSON line, exit 0, nothing written, fast.
     before = tree(work)
