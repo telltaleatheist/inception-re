@@ -75,6 +75,52 @@ class Names(unittest.TestCase):
         self.assertIn('#define Stem "Inception-Setup-v" + AppVersion', iss)
 
 
+class KnownFilesTests(unittest.TestCase):
+    """The Setups before records' known-files table (tools/package/known_files.py, chi-v0.1.0 to 1.0.1)."""
+
+    def test_every_sum_a_name_shipped_with_from_the_zips(self):
+        import hashlib
+        import known_files
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            for version, program in (("1.0.0", b"one"), ("1.0.1", b"two")):
+                with zipfile.ZipFile(d / f"CHI-Rebuild-chi-v{version}-win64.zip", "w") as z:
+                    z.writestr("chi.exe", program)
+                    z.writestr("data/a.txt", b"a")
+                    z.writestr("data/", b"")
+            zips = sorted(d.glob("*.zip"))
+            out = d / "known-files.txt"
+            self.assertEqual(known_files.main([str(out)] + [str(z) for z in zips]), 0)
+            lines = [l for l in out.read_text(encoding="utf-8").splitlines() if not l.startswith("#")]
+            sha = lambda b: hashlib.sha256(b).hexdigest()
+            self.assertEqual(lines, sorted([f"{sha(b'one')}  chi.exe", f"{sha(b'two')}  chi.exe"], key=lambda l: (l[66:], l[:64]))
+                             + [f"{sha(b'a')}  data/a.txt"])
+            self.assertEqual(known_files.main(["--check", str(out)] + [str(z) for z in zips]), 0)
+            out.write_text(out.read_text(encoding="utf-8") + "0" * 64 + "  extra\n", encoding="utf-8")
+            self.assertEqual(known_files.main(["--check", str(out)] + [str(z) for z in zips]), 1)
+            for bad in ("../x", "a/../x", "C:x"):
+                with zipfile.ZipFile(d / "bad.zip", "w") as z:
+                    z.writestr("chi.exe", b"x")
+                    z.writestr(bad, b"x")
+                with self.assertRaises(ValueError):
+                    known_files.table([d / "bad.zip"])
+
+    def test_the_committed_table_and_the_setup_carries_it(self):
+        text = (ROOT / "tools/package/known-files.txt").read_text(encoding="utf-8")
+        heads = re.findall(r"^# (CHI-Rebuild-chi-v[0-9.]+-win64\.zip) [0-9a-f]{64}$", text, re.M)
+        self.assertEqual(heads, [f"CHI-Rebuild-chi-v{v}-win64.zip" for v in ("0.1.0", "1.0.0", "1.0.1")])
+        pairs = [l for l in text.splitlines() if l and not l.startswith("#")]
+        self.assertTrue(pairs and all(re.fullmatch(r"[0-9a-f]{64}  [A-Za-z0-9._/-]+", l) for l in pairs))
+        self.assertEqual(len(pairs), len(set(pairs)))
+        self.assertFalse([l for l in pairs if ".." in l[66:] or l[66:].startswith(("/", "install/"))])
+        self.assertIn("chi.exe", {l[66:] for l in pairs})
+        iss = (ROOT / "tools/package/installer.iss").read_text(encoding="utf-8")
+        self.assertIn('Source: "known-files.txt"; DestDir: "{tmp}"; Flags: dontcopy', iss)
+        found = re.findall(r'^#define ReleaseGuid "([0-9A-F-]+)"$', iss, re.M)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(iss.count(found[0]), 1)  # the AppId once: the rest of the Setup by its defines
+
+
 class MacImages(unittest.TestCase):
     """The disk images' folders: the new name's holds the game's folder, the old name's the app at its top."""
 
