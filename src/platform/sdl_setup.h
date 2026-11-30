@@ -93,6 +93,13 @@ enum class SetupMode {
 int resolve_game(SetupMode mode, bool scripted, const std::string& builtin, const std::string& user,
                  std::string* folder);
 
+// Earlier Setups' folders no uninstaller points to (re-setup-kit's old_install.h; setup/old_installs.h): cleared of
+// the files a Setup put there, once, at a start that plays, after the game files settled; each result logged and the
+// note kept for the menu's corner (menu_hooks). Not in a run that names its own data folder (`own_folder`: --data-dir
+// or CHR_DATA_DIR, a test's or a sandbox's) or under any check (RE_KIT_TEST), never the machine's folders, unless it
+// names the folders to look at too (CHR_OLD_INSTALL_FOLDERS, ';' between them: checks' twins).
+void clear_old_installs(const std::string& user, bool own_folder);
+
 // What the in-game menu (platform/menu_layer.h) says and does for this game, playing `game` with the
 // player's folder `user` (the data folder: --data-dir, CHR_DATA_DIR, else the settled one), the saves in
 // `saves` and the log in `log` ("" none): its words, the file check, the paths and UPDATES. The host

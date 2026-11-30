@@ -1,5 +1,6 @@
 #include "platform/sdl_setup.h"
 
+#include "setup/old_installs.h"
 #include "setup/setup.h"
 #include "setup/versions.h"
 
@@ -8,6 +9,7 @@
 #include <rekit/files.h>
 #include <rekit/game_folder.h>
 #include <rekit/game_location.h>
+#include <rekit/old_install.h>
 #include <rekit/program_record.h>
 #include <rekit/sdl/pickers.h>
 #include <rekit/sdl/setup_screen.h>
@@ -649,6 +651,35 @@ int resolve_game(SetupMode mode, bool scripted, const std::string& builtin, cons
     return rekit::kSetupReady;
 }
 
+// The old installs' note for the menu's corner, from this start's clear.
+std::string& start_note() {
+    static std::string note;
+    return note;
+}
+
+void clear_old_installs(const std::string& user, bool own_folder) {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    std::vector<std::string> folders;
+    if (const char* list = std::getenv("CHR_OLD_INSTALL_FOLDERS"); list && *list) {
+        const std::string all = list;
+        for (size_t at = 0; at <= all.size();) {
+            const size_t end = std::min(all.find(';', at), all.size());
+            if (end > at) folders.push_back(all.substr(at, end - at));
+            at = end + 1;
+        }
+    } else if (own_folder || std::getenv("RE_KIT_TEST")) {
+        std::fprintf(stderr, "setup: old installs: none looked at (%s names no folders)\n",
+                     std::getenv("RE_KIT_TEST") ? "a check" : "a run with its own data folder");
+        return;
+    }
+    const std::vector<rekit::OldInstall> results = rekit::clear_old_installs(setup::old_install_game(user, folders), program_dir());
+    for (const rekit::OldInstall& r : results)
+        std::fprintf(stderr, "setup: %s\n", rekit::old_install_log(r, setup::kFolderName).c_str());
+    start_note() = rekit::old_install_note(user, results, setup::kFolderName);
+}
+
 }  // namespace chr::platform
 
 namespace chr::platform {
@@ -665,6 +696,7 @@ rekit::sdl::MenuHooks menu_hooks(const std::string& game, const std::string& use
     h.report_url = "https://github.com/telltaleatheist/inception-re/issues";
     h.install = install_kind();
     h.program_dir = program_dir();  // a Mac app's Contents/Resources, an AppImage's usr/bin: where the package's record is
+    h.start_note = start_note();  // earlier Setups' folders that stayed (clear_old_installs)
     // A copy set up before the kit kept records: the program's own check (setup::check_install).
     h.check_game_files = [game] {
         std::vector<std::string> problems;

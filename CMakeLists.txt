@@ -145,9 +145,18 @@ set(CHR_VERSION "dev" CACHE STRING "The program's version, as --status reports i
 set(CHR_VERSION_TAG "dev" CACHE STRING "The package's full label, in the launcher's version marker (packages set it)")
 
 # The setup recipe (src/setup/setup.h): no SDL.
-add_library(chrsetup STATIC src/setup/old_names.cpp src/setup/setup.cpp src/setup/versions.cpp)
-target_include_directories(chrsetup PUBLIC src)
+# The chi-v0.1.0-1.0.1 Setups' known-files table (tools/package/known_files.py writes it), compiled in for the
+# old-install clear (src/setup/old_installs.cpp).
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tools/package/known-files.txt")
+file(READ "${CMAKE_SOURCE_DIR}/tools/package/known-files.txt" CHR_KNOWN_FILES)
+file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/setup/known_files_table.h" @ONLY
+     CONTENT "#pragma once\n// Generated from tools/package/known-files.txt.\ninline constexpr const char* kKnownFilesTable = R\"KF(@CHR_KNOWN_FILES@)KF\";\n")
+add_library(chrsetup STATIC src/setup/old_names.cpp src/setup/old_installs.cpp src/setup/setup.cpp src/setup/versions.cpp)
+target_include_directories(chrsetup PUBLIC src PRIVATE "${CMAKE_BINARY_DIR}/generated")
 target_link_libraries(chrsetup PUBLIC chrformats rekit)
+if(WIN32)
+  target_link_libraries(chrsetup PUBLIC shell32 ole32)  # SHGetKnownFolderPath, CoTaskMemFree
+endif()
 
 enable_testing()
 
@@ -192,6 +201,11 @@ add_test(NAME chrtests COMMAND chrtests)
 add_executable(setup_test tests/setup_test.cpp)
 target_link_libraries(setup_test PRIVATE chrsetup)
 add_test(NAME setup COMMAND setup_test "${CMAKE_BINARY_DIR}/setup_work" "${CHR_GAME_DIR}")
+
+# Earlier Setups' folders (src/setup/old_installs.h): the table, the folders, twins through the kit.
+add_executable(old_installs_test tests/old_installs_test.cpp)
+target_link_libraries(old_installs_test PRIVATE chrsetup)
+add_test(NAME old_installs COMMAND old_installs_test "${CMAKE_BINARY_DIR}/old_installs_work")
 
 # The log keeps every line whoever writes it (src/platform/log_streams.cpp); its file in the build folder.
 add_executable(log_streams_test tests/log_streams_test.cpp src/platform/log_streams.cpp)

@@ -18,6 +18,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "package"))
@@ -47,10 +48,10 @@ def run(program, args, env, timeout=120):
     return p, time.monotonic() - t
 
 
-def then_play(program, args, env, timeout=60):
+def then_play(program, args, env, timeout=60, log=None):
     """--setup --then-play (the in-game menu's CHANGE): it plays once the setup is done, so it is stopped once its log
-    (chi.log in CHR_DATA_DIR) names the game files it plays from, or it has ended. The log's lines."""
-    log = os.path.join(env["CHR_DATA_DIR"], "chi.log")
+    (chi.log in CHR_DATA_DIR, else `log`) names the game files it plays from, or it has ended. The log's lines."""
+    log = log or os.path.join(env["CHR_DATA_DIR"], "chi.log")
     if os.path.exists(log):
         os.remove(log)
     p = subprocess.Popen([program, "--setup", "--then-play"] + args, env=env, stdout=subprocess.DEVNULL,
@@ -85,6 +86,49 @@ def after_pick(stdout):
 
 def same(a, b):
     return os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+
+
+def old_installs(a, work, base, env):
+    """An earlier Setup's folder no uninstaller points to (src/setup/old_installs.h): a start that plays clears a twin
+    of one named by CHR_OLD_INSTALL_FOLDERS; a run naming its own data folder, or any check (RE_KIT_TEST) with none,
+    looks at no folder of the machine's. The twins are outside the program's folder."""
+    twins = tempfile.mkdtemp(prefix="chi-old-installs-")
+    try:
+        def twin(name):
+            folder = os.path.join(twins, name, "Inception Rebuild")
+            os.makedirs(os.path.join(folder, "data"))
+            files = {"chi.exe": b"an earlier program", os.path.join("data", "a.txt"): b"alpha"}
+            for f, data in files.items():
+                open(os.path.join(folder, f), "wb").write(data)
+            open(os.path.join(folder, "unins000.dat"), "wb").write(b"inno")
+            open(os.path.join(folder, "rebuild-files.sha256"), "w", newline="\n").write(
+                "".join("%s  %s\n" % (hashlib.sha256(d).hexdigest(), f.replace(os.sep, "/")) for f, d in files.items()))
+            return folder
+
+        named = twin("named")
+        plain = {k: v for k, v in env.items() if k != "RE_KIT_TEST"}
+        out = then_play(a.program, [], dict(plain, CHR_OLD_INSTALL_FOLDERS=named))
+        said = [l for l in out if l.startswith("setup: The earlier Inception Rebuild folder ")]
+        check(not os.path.exists(named) and len(said) == 1 and said[0].endswith(" was removed."),
+              "a start that plays removes an earlier Setup's folder (%s)" % (said[0][7:] if said else "not said"))
+        left = twin("left")
+        out = then_play(a.program, [], dict(plain, CHR_OLD_INSTALL_FOLDERS=""))
+        check(os.path.exists(os.path.join(left, "chi.exe")) and not any("The earlier" in l for l in out) and
+              "setup: old installs: none looked at (a run with its own data folder names no folders)" in out,
+              "break: a run that names its data folder only looks at no folder of the machine's")
+        home = os.path.join(work, "home-old-installs")
+        support = os.path.join(home, "Library", "Application Support") if sys.platform == "darwin" else os.path.join(home, "data")
+        os.makedirs(support)
+        check_env = {k: v for k, v in env.items() if k != "CHR_DATA_DIR"}
+        check_env.update(RE_KIT_TEST="1", CHR_OLD_INSTALL_FOLDERS="", HOME=home, CFFIXED_USER_HOME=home, APPDATA=support,
+                         LOCALAPPDATA=support, XDG_DATA_HOME=support, CHR_GAME_DIR=a.game)
+        log = os.path.join(support, "BattleTech", "Inception Rebuild", "chi.log")
+        out = then_play(a.program, [], check_env, log=log)
+        check(os.path.exists(os.path.join(left, "chi.exe")) and
+              "setup: old installs: none looked at (a check names no folders)" in out and not any("The earlier" in l for l in out),
+              "break: a check (RE_KIT_TEST) without its own data folder looks at no folder of the machine's (%s)" % out[-3:])
+    finally:
+        shutil.rmtree(twins, ignore_errors=True)
 
 
 def main():
@@ -282,6 +326,7 @@ def main():
         ini = os.path.join(user, "settings.ini")
         text = open(ini).read() if os.path.exists(ini) else ""
         check("game_folder=" in text, "game_folder saved to settings.ini")
+        old_installs(a, work, base, env)
         before = tree(work)
         p, took = run(a.program, ["--status"], env)
         st = json.loads(p.stdout.strip().splitlines()[-1]) if p.stdout.strip() else {}

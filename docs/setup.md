@@ -178,6 +178,21 @@ and in a folder dropped beside the program. A file or folder whose name has no
 text in the program's code page (Windows), or that can't be read, is passed
 over, and the search goes on; what stops a look at a place is said on stderr.
 
+## Earlier Setups' folders
+
+A start that plays clears, once, an earlier Setup's folder no uninstaller
+points to any more (`src/setup/old_installs.h`, the kit's `clear_old_installs`;
+the Setup's own pass in `tools/package/installer.iss` is the same rule):
+`Inception Rebuild` under Program Files, Program Files (x86) and the user's
+Programs folder, under `BattleTech` in each, and in the recorded family root.
+Only a real folder with Inno's `unins000.*`, not this install's and not
+registered by the Setup's AppId, loses only what we shipped while its SHA-256
+matches: its `rebuild-files.sha256`, else `tools/package/known-files.txt`
+(the releases before records). The player's files stay; what stayed is said
+once in the menu's corner and in the log every start. A run that names its
+data folder, or any check (`RE_KIT_TEST`), looks at no folder of the machine's
+unless `CHR_OLD_INSTALL_FOLDERS` names them (`;` between them).
+
 ## The launcher contract
 
 - `chr --status` prints one JSON line (the kit's `status_json`: `game`,
@@ -251,9 +266,14 @@ start, so a copy that was killed is cleared up by the next install.
   `--status`, `--setup` hidden and through the kit's screen (driven by its
   `REKIT_SETUP_*` hooks), `CHR_SETUP_PICK` (a test's stand-in for the
   player's pick), a start playing from the remembered folder, another
-  version's `--status`, and the screen's CHANGE FOLDER with its
-  `game=chi` mark. With `--amiga` or `CHR_AMIGA_COPY`, it also installs that
-  copy, imports it and draws a frame from it.
+  version's `--status`, the screen's CHANGE FOLDER with its `game=chi` mark,
+  and the earlier Setups' folders (a twin named by `CHR_OLD_INSTALL_FOLDERS`
+  cleared; a run naming its data folder, or a check under `RE_KIT_TEST`, looks
+  at none). With `--amiga` or `CHR_AMIGA_COPY`, it also installs that copy,
+  imports it and draws a frame from it.
+- `old_installs` (`tests/old_installs_test.cpp`): the earlier Setups' known-files
+  table (chi-v0.1.0 to 1.0.1, which wrote no record), the folders they used
+  and twins cleared through the kit.
 
 - `tools/package/served_setup.py` asks a built or packaged program through
   pipes on stdin and stdout, with made-up copies and a video driver that

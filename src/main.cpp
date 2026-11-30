@@ -445,8 +445,11 @@ int begin(int argc, char** argv, Options& options) {
         return 0;  // started again from its game folder
     const bool resolve = options.setup || options.then_play || options.game_dir.empty();
     if (resolve && !chr::platform::setup_hooks_allowed(options.setup)) return options.setup ? 2 : 1;
+    // A data folder the run names (--data-dir, CHR_DATA_DIR): a test's or a sandbox's, never the machine's places.
+    bool own_data_dir = !options.data_dir.empty();
     if (options.data_dir.empty()) {
         if (const char* env = std::getenv("CHR_DATA_DIR"); env && *env) {
+            own_data_dir = true;
             options.data_dir = env;
         } else if (const auto folder = chr::platform::settled_user_folder(); !folder.empty()) {
             options.data_dir = folder;
@@ -491,6 +494,7 @@ int begin(int argc, char** argv, Options& options) {
         }
         if (ready != 0) return ready == 1 ? 0 : 1;
         options.game_dir = folder;
+        chr::platform::clear_old_installs(options.data_dir.string(), own_data_dir);
     }
     chr::platform::bring_dos_saves(options.game_dir.string(), saves);
     return kGoOn;
