@@ -1,5 +1,7 @@
 # Inception RE
 
+**Website:** [reverse-engineered.com/crescent-hawks-inception](https://reverse-engineered.com/crescent-hawks-inception/), with the downloads and the other BattleTech games.
+
 A ground-up rebuild of **BattleTech: The Crescent Hawk's Inception** (Infocom,
 1988, written by Westwood Associates) in modern C++, so the game runs on
 today's Windows, macOS and Linux.
