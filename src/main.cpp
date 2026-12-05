@@ -61,6 +61,7 @@
 #include "game/map_view.h"
 #include "game/text_provider.h"
 #include "game/town.h"
+#include "platform/keys.h"
 #include "platform/map_layer.h"
 #include "platform/log_streams.h"
 #include "platform/menu_layer.h"
@@ -382,26 +383,6 @@ bool load_map(const chr::formats::GameSource& source, int number, chr::formats::
         std::fprintf(stderr, "chr: %s: %s\n", name.c_str(), e.what());
         return false;
     }
-}
-
-// The original's codes for the keys the town understands, or 0.
-int key_code(SDL_Keycode key) {
-    namespace k = chr::game::key;
-    switch (key) {
-    case SDLK_UP: case SDLK_KP_8: return k::kUp;
-    case SDLK_DOWN: case SDLK_KP_2: return k::kDown;
-    case SDLK_LEFT: case SDLK_KP_4: return k::kLeft;
-    case SDLK_RIGHT: case SDLK_KP_6: return k::kRight;
-    case SDLK_HOME: case SDLK_KP_7: return k::kHome;
-    case SDLK_PAGEUP: case SDLK_KP_9: return k::kPageUp;
-    case SDLK_END: case SDLK_KP_1: return k::kEnd;
-    case SDLK_PAGEDOWN: case SDLK_KP_3: return k::kPageDown;
-    case SDLK_RETURN: case SDLK_KP_ENTER: return k::kEnter;
-    case SDLK_SPACE: return k::kSpace;
-    default: break;
-    }
-    if (key >= SDLK_A && key <= SDLK_Z) return int('a' + (key - SDLK_A));
-    return 0;
 }
 
 // What begin() answers for a start that goes on to the game.
@@ -930,7 +911,9 @@ int main(int argc, char** argv) {
             if (event.type == SDL_EVENT_QUIT) running = false;
             if (event.type != SDL_EVENT_KEY_DOWN) return;
             if (event.key.key == SDLK_ESCAPE) running = false;
-            if (const int k = key_code(event.key.key); k != 0) pressed(k);
+            // The keypad's digits by Num Lock, except at the town's main loop (platform/keys.cpp).
+            const bool walking = town && town->at_main_loop();
+            if (const int k = chr::platform::game_key(event.key.key, event.key.mod, walking); k != 0) pressed(k);
         };
         // The kit's setup menu over the game (platform/menu_layer.h), for a run a player plays: its time and
         // its sound stop while it is open.

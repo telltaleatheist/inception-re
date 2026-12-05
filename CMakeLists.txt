@@ -221,6 +221,7 @@ endif()
 if(SDL3_FOUND)
   add_library(chrplatform STATIC
     src/platform/map_layer.cpp
+    src/platform/keys.cpp
     src/platform/log_streams.cpp
     src/platform/menu_layer.cpp
     src/platform/original_assets.cpp
@@ -255,6 +256,13 @@ if(SDL3_FOUND)
   target_compile_definitions(rendertests PRIVATE CHR_DEFAULT_GAME_DIR="${CHR_GAME_DIR}" CHR_TEST_SCRATCH="${CMAKE_BINARY_DIR}/test-scratch"
     CHR_INTERFACE_TEXT="${CMAKE_SOURCE_DIR}/data/text/interface.json")
   add_test(NAME rendertests COMMAND rendertests)
+
+  # The player's keys in the original's codes (platform/keys.h), and a number typed with them at ComStar.
+  add_executable(keytests tests/test_main.cpp tests/test_keys.cpp)
+  target_link_libraries(keytests PRIVATE chrplatform rekit_test_build)
+  target_compile_definitions(keytests PRIVATE CHR_DEFAULT_GAME_DIR="${CHR_GAME_DIR}" CHR_TEST_SCRATCH="${CMAKE_BINARY_DIR}/test-scratch"
+    CHR_INTERFACE_TEXT="${CMAKE_SOURCE_DIR}/data/text/interface.json")
+  add_test(NAME keytests COMMAND keytests)
 
   # The catalog's download on the kit's screen, from a local catalog signed by
   # the kit's test key (no network); the zip it serves is built from the

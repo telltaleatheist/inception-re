@@ -52,6 +52,26 @@ tried on a screen:
 
 Whichever of those happens, the picture follows the window: only the two bars can differ.
 
+## The keys
+
+The original reads every key through BIOS int 16h (`287f:0b8a`): a key's character, or minus its
+scan code when it has none (docs/reference.md). `platform/keys.cpp` (`game_key`) gives the game the
+same codes from SDL's keys:
+- The arrows, Home, End, PgUp and PgDn; Enter (either), Space, Backspace; the letters, lower case
+  (the game reads Y/N either case, and its menus take either case through `2656:0d1d`).
+- The number row: always its digits. The number field (`1d43:0cde`: ComStar's investments, REPAIR's
+  ammunition) takes digits, Backspace and Esc (docs/scripts.md, "The number field").
+- The keypad, as under DOS: with Num Lock on its digits, with it off the arrows and the diagonals
+  (5 and 0 then give nothing the game uses). The menus, the fights and the overhead map take a digit
+  as the arrow (`2656:0d1d`), so there it is the same either way. One change: while the town's main
+  loop waits for a key (`Town::at_main_loop`), the keypad is the arrows whatever Num Lock says. A
+  digit there is only a step on the spot (`1000:218f`), and Num Lock is often on, or reported wrongly
+  (SDL starts it off on a Mac, where only the keypad's Clear turns it on).
+
+Up to 1.3.0 only the arrows, the keypad as arrows, Enter, Space and the letters reached the game, so
+no number could be typed at all (a player's report, 12-05). Esc still ends the program before the
+game sees it, so the number field's Esc (back to 0) can't be pressed. Checked by `keytests`.
+
 ## Not built
 
 A switch for whole-number scaling only. It would be one setting, and `picture_rect` rounding down to a
