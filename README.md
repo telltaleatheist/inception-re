@@ -22,10 +22,11 @@ exactly what it does, then write our own code that does the same thing. The
 aim is for the rebuild to play as the original did, and for its source and
 notes to document how the original worked, for preservation and research.
 
-**Status:** chi-v1.3.0 is out for Windows, macOS and Linux on the
+**Status:** chi-v1.3.1 is out for Windows, macOS and Linux on the
 [Releases page](https://github.com/telltaleatheist/inception-re/releases). It installs the
 game in the BattleTech folder beside the other rebuilt BattleTech games, and brings your
-saved games from the original DOS game across; 1.2.1 lets every account set the game up in an
+saved games from the original DOS game across; 1.3.1 makes the number keys type amounts at
+ComStar and REPAIR, and 1.2.1 lets every account set the game up in an
 install for all users. 1.1.3 gave the setup window and the menu
 over the game the BattleTech launcher's look; 1.1.2 made updating from the menu work for
 the Windows zip. 1.1.0 added a
