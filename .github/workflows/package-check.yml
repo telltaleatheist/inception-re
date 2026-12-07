@@ -13,19 +13,10 @@ on:
         required: false
         default: ''
         type: string
-  push:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'tools/**'
-      - 'tests/**'
-      - 'CMakeLists.txt'
-      - 'extern/**'
-      - '.github/workflows/package-check.yml'
 permissions:
   contents: read
 concurrency:
-  # A labelled run (a release's) is never cancelled by a push's run.
+  # A labelled run (a release's) is never cancelled by another run.
   group: package-check-${{ github.ref }}-${{ inputs.label }}
   cancel-in-progress: true
 env:
