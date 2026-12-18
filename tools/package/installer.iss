@@ -6,7 +6,7 @@
 ; %LOCALAPPDATA%\Programs\BattleTech\Inception Rebuild (or where the other
 ; games are, battletech-root.txt), with a Start-menu shortcut (a desktop one
 ; ticked by default) and an uninstaller; for every user, into
-; %ProgramFiles%\BattleTech, when asked. (re-setup-kit's DESIGN.md, Where a
+; %ProgramFiles%\BattleTech, when asked. (re-kit's DESIGN.md, Where a
 ; game lives.) The copy of the game the setup makes goes into install\ beside
 ; the program; settings.ini, the imported text, the saves and the log live in
 ; %APPDATA%\BattleTech\Inception Rebuild. The uninstaller and every update
@@ -113,7 +113,7 @@ UninstalledAll=%1 was removed from your computer.%n%nYour settings, the imported
 RemoveGameFiles=Also remove the copy of the game it set up, in %1?%n%nYour own copy of the game is not there and is never changed.
 
 [Code]
-// The family folder (re-setup-kit's DESIGN.md, Where a game lives): every game's
+// The family folder (re-kit's DESIGN.md, Where a game lives): every game's
 // folder in one family root, the one battletech-root.txt records, so each game
 // installs beside the others. Shared by the three games' Setups, these names
 // changed.
@@ -354,7 +354,7 @@ begin
   end;
 end;
 
-// The game's own mark in Dir: rebuild-game-folder.txt (re-setup-kit's
+// The game's own mark in Dir: rebuild-game-folder.txt (re-kit's
 // game_folder.h) with a game=<this game> line. The launcher writes it, so does
 // this Setup, and an uninstall that kept the copy of the game keeps it.
 function MarkedForUs(const Dir: String): Boolean;
@@ -448,7 +448,7 @@ begin
     end;
 end;
 
-// Old installs no uninstaller points to (re-setup-kit docs/plan-old-installs.md; the kit's clear_old_installs at the
+// Old installs no uninstaller points to (re-kit docs/plan-old-installs.md; the kit's clear_old_installs at the
 // game's start is the same rule). A folder is cleared only when it is not this install's, not a registered
 // InstallLocation of this AppId or the release's, a real folder (never a link or junction), and holds Inno's
 // unins000.dat or .exe: a zip copy, our mark alone or the player's folder never qualifies. Only what we shipped there
@@ -719,7 +719,7 @@ var
 begin
   if CurStep <> ssPostInstall then exit;
   App := ExpandConstant('{app}');
-  // The game's mark (re-setup-kit's game_folder.h, its words), and the family root.
+  // The game's mark (re-kit's game_folder.h, its words), and the family root.
   SetArrayLength(Mark, 2);
   Mark[0] := '# A game''s folder, made by a rebuild''s launcher or the game''s setup: its program and its game files.';
   Mark[1] := 'game=' + GameKey;

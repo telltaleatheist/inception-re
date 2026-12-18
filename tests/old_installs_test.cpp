@@ -1,5 +1,7 @@
 // Earlier Setups' folders (src/setup/old_installs.h): the compiled-in known-files table, the folders the Setups used,
-// and the game handed to re-setup-kit's clear_old_installs. Twins only, under the work folder given.
+// and the game handed to re-kit's clear_old_installs. Twins only, under the work folder given.
+#include "own_home.h"
+#include <rekit/family.h>
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -73,9 +75,14 @@ static void cleared(const fs::path& work) {
 
 int main(int argc, char** argv) {
     if (argc != 2) return std::fprintf(stderr, "usage: old_installs_test WORK\n"), 2;
+    rekit::use_family(rekit::kBattleTechFamily);
+    const std::vector<rekit_test::RealPlace> real = rekit_test::watch({"Inception Rebuild"});
+    const rekit_test::UserFolders own(fs::path(argv[1]).parent_path() / (fs::path(argv[1]).filename().string() + "-home"));
+    if (!own.ok()) return std::fprintf(stderr, "refused: %s\n", own.why().c_str()), 1;
     table();
     folders();
     cleared(argv[1]);
+    for (const std::string& c : rekit_test::changed(real)) ++failures, std::fprintf(stderr, "FAILED a real user folder changed: %s\n", c.c_str());
     std::printf("%s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;
 }

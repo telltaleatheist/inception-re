@@ -192,9 +192,9 @@ class Staging(unittest.TestCase):
     @staticmethod
     def fixture(_, root):
         for name in ["LICENSE", *build_package.OUR_DATA, "data/" + build_package.KIT_SETTINGS, "sdl/LICENSE.txt",
-                     "extern/re-setup-kit/LICENSE", "extern/re-setup-kit/third_party/stb/LICENSE",
-                     "extern/re-setup-kit/third_party/miniz/LICENSE", "extern/re-setup-kit/third_party/monocypher/LICENCE.md",
-                     "extern/re-setup-kit/assets/OFL.txt"]:
+                     "extern/re-kit/LICENSE", "extern/re-kit/third_party/stb/LICENSE",
+                     "extern/re-kit/third_party/miniz/LICENSE", "extern/re-kit/third_party/monocypher/LICENCE.md",
+                     "extern/re-kit/assets/OFL.txt"]:
             write(root / name)
         # The kit's own tool writes the files record.
         (root / build_package.FILES_MANIFEST).parent.mkdir(parents=True, exist_ok=True)
@@ -203,7 +203,7 @@ class Staging(unittest.TestCase):
         for name in build_package.ARCHIVE_LICENCES:
             write(prefix / "share/licenses" / name, "fixture licence")
         write(root / "build/CMakeCache.txt", f"REKIT_LIBARCHIVE_LIB:FILEPATH={prefix / 'lib/libarchive.a'}\n"
-                                              f"REKIT_NOTICE_FILES:INTERNAL={root / 'extern/re-setup-kit/assets/OFL.txt'}\n")
+                                              f"REKIT_NOTICE_FILES:INTERNAL={root / 'extern/re-kit/assets/OFL.txt'}\n")
 
     def test_the_stage_holds_our_data_the_read_me_and_every_licence(self):
         with tempfile.TemporaryDirectory() as d:
@@ -225,7 +225,7 @@ class Staging(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             Staging.fixture(None, root)
-            (root / "extern/re-setup-kit/third_party/stb/LICENSE").unlink()
+            (root / "extern/re-kit/third_party/stb/LICENSE").unlink()
             (root / "stage").mkdir()
             with self.assertRaisesRegex(RuntimeError, "Missing licence"):
                 build_package.stage_common(root, root / "build", root / "sdl", root / "stage")
@@ -235,7 +235,7 @@ class Staging(unittest.TestCase):
             root = Path(d)
             Staging.fixture(None, root)
             write(root / "build/CMakeCache.txt", "REKIT_LIBARCHIVE_LIB:FILEPATH=/opt/x/lib/libarchive.dylib\n"
-                                                  f"REKIT_NOTICE_FILES:INTERNAL={root / 'extern/re-setup-kit/assets/OFL.txt'}\n")
+                                                  f"REKIT_NOTICE_FILES:INTERNAL={root / 'extern/re-kit/assets/OFL.txt'}\n")
             (root / "stage").mkdir()
             with self.assertRaisesRegex(RuntimeError, "static libarchive"):
                 build_package.stage_common(root, root / "build", root / "sdl", root / "stage")

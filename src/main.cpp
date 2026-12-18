@@ -33,6 +33,7 @@
 // the setup, then the game, with the folder it had (GAME_DIR, else the
 // remembered one) when the setup is cancelled or fails.
 
+#include <rekit/family.h>
 #include <algorithm>
 #include <cstdio>
 #include <deque>
@@ -484,6 +485,7 @@ int begin(int argc, char** argv, Options& options) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    rekit::use_family(rekit::kBattleTechFamily);
     // A read the compiler must make: no linker drops the marker as unreferenced.
     { const volatile char* marker = chi_version_tag; (void)marker[0]; }
     Options options;

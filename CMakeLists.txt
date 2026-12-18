@@ -117,7 +117,7 @@ add_library(chrgame STATIC
 target_include_directories(chrgame PUBLIC src)
 target_link_libraries(chrgame PUBLIC chrformats)
 
-# The shared setup kit (extern/re-setup-kit, a submodule; DESIGN.md there):
+# The shared setup kit (extern/re-kit, a submodule; DESIGN.md there):
 # finding the player's copy in a folder or an archive, and the launcher
 # contract (--status, --setup). It reads archives through libarchive with zlib
 # and liblzma: static in packages (tools/deps/build_archive.sh's prefix), else
@@ -137,10 +137,10 @@ if(CHR_LIBARCHIVE_INCLUDE AND CHR_LIBARCHIVE_LIB)
   set(REKIT_LIBARCHIVE_INCLUDE "${CHR_LIBARCHIVE_INCLUDE}" CACHE PATH "" FORCE)
   set(REKIT_LIBARCHIVE_LIB "${CHR_LIBARCHIVE_LIB}" CACHE FILEPATH "" FORCE)
 endif()
-if(NOT EXISTS "${CMAKE_SOURCE_DIR}/extern/re-setup-kit/CMakeLists.txt")
-  message(FATAL_ERROR "extern/re-setup-kit is missing: git submodule update --init")
+if(NOT EXISTS "${CMAKE_SOURCE_DIR}/extern/re-kit/CMakeLists.txt")
+  message(FATAL_ERROR "extern/re-kit is missing: git submodule update --init")
 endif()
-add_subdirectory(extern/re-setup-kit "${CMAKE_BINARY_DIR}/re-setup-kit")
+add_subdirectory(extern/re-kit "${CMAKE_BINARY_DIR}/re-kit")
 set(CHR_VERSION "dev" CACHE STRING "The program's version, as --status reports it (packages set it)")
 set(CHR_VERSION_TAG "dev" CACHE STRING "The package's full label, in the launcher's version marker (packages set it)")
 
@@ -200,11 +200,13 @@ add_test(NAME chrtests COMMAND chrtests)
 # writing nothing. Its game parts need the player's files (CHR_GAME_DIR).
 add_executable(setup_test tests/setup_test.cpp)
 target_link_libraries(setup_test PRIVATE chrsetup rekit_test_build)
+target_include_directories(setup_test PRIVATE extern/re-kit/tests)
 add_test(NAME setup COMMAND setup_test "${CMAKE_BINARY_DIR}/setup_work" "${CHR_GAME_DIR}")
 
 # Earlier Setups' folders (src/setup/old_installs.h): the table, the folders, twins through the kit.
 add_executable(old_installs_test tests/old_installs_test.cpp)
 target_link_libraries(old_installs_test PRIVATE chrsetup rekit_test_build)
+target_include_directories(old_installs_test PRIVATE extern/re-kit/tests)
 add_test(NAME old_installs COMMAND old_installs_test "${CMAKE_BINARY_DIR}/old_installs_work")
 
 # The log keeps every line whoever writes it (src/platform/log_streams.cpp); its file in the build folder.
@@ -270,7 +272,7 @@ if(SDL3_FOUND)
   add_executable(setup_download_test tests/setup_download_test.cpp)
   target_link_libraries(setup_download_test PRIVATE chrplatform rekit_test_build)
   target_include_directories(setup_download_test PRIVATE
-    extern/re-setup-kit/tests extern/re-setup-kit/third_party)
+    extern/re-kit/tests extern/re-kit/third_party)
   target_compile_definitions(setup_download_test PRIVATE CHR_VERSION="${CHR_VERSION}")
   add_test(NAME setup_download COMMAND setup_download_test "${CMAKE_BINARY_DIR}/setup_download_work" "${CHR_GAME_DIR}")
 

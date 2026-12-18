@@ -10,6 +10,7 @@
 #include "formats/open_source.h"
 
 #include <rekit/archive.h>
+#include <rekit/family.h>
 #include <rekit/family_folder.h>
 #include <rekit/files.h>
 
@@ -185,7 +186,7 @@ std::string unmoved_folder(const std::string& folder) {
 std::string user_folder() {
     const std::string configured = env("CHR_DATA_DIR");
     if (!configured.empty()) return with_slash(configured);
-    const std::string folder = pref_folder(kOrganisation, kApplication);
+    const std::string folder = pref_folder(rekit::family().folder, kApplication);
     const std::string unmoved = unmoved_folder(folder);
     return unmoved.empty() ? folder : unmoved;
 }

@@ -1,5 +1,5 @@
 # The files the Windows releases without a rebuild-files.sha256 shipped, each with every SHA-256 it had
-# (tools/package/known_files.py writes this; re-setup-kit's parse_known_files reads it).
+# (tools/package/known_files.py writes this; re-kit's parse_known_files reads it).
 # CHI-Rebuild-chi-v0.1.0-win64.zip 0f30ef110519cef7dd47e58a68110149b0b57422c52e04a578061a80f0132670
 # CHI-Rebuild-chi-v1.0.0-win64.zip c9c92747a48a44824b5b32fb5df1191365c88348e0e5c2d84832a71c5d044259
 # CHI-Rebuild-chi-v1.0.1-win64.zip 1f833e52652c105dc3ddb7909c9bea1abce459304b7a993d6ae73387755f4db3

@@ -1,4 +1,4 @@
-"""The launcher contract on the built program (re-setup-kit DESIGN.md):
+"""The launcher contract on the built program (re-kit DESIGN.md):
 `chr --status` prints one JSON line, exits 0, opens no window and writes
 nothing; `chr --setup` exits 0 ready, 1 cancelled, 2 failed (the reason as
 {"error": ...} on stdout) and never opens a picker in a hidden run. With

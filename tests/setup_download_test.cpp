@@ -6,6 +6,8 @@
 // but not installed. Prints names and counts only; nothing of the game is kept.
 //
 //   setup_download_test <work folder> [<game folder>]
+#include "own_home.h"
+#include <rekit/family.h>
 #include "platform/sdl_setup.h"
 #include "setup/setup.h"
 #include "test_keys.h"
@@ -195,6 +197,10 @@ void download(const fs::path& work, const std::string& game) {
 
 int main(int argc, char** argv) {
     if (argc < 2 || argc > 3) return std::fprintf(stderr, "usage: setup_download_test <work folder> [<game folder>]\n"), 2;
+    rekit::use_family(rekit::kBattleTechFamily);
+    const std::vector<rekit_test::RealPlace> real = rekit_test::watch({"Inception Rebuild"});
+    const rekit_test::UserFolders own(fs::path(argv[1]).parent_path() / (fs::path(argv[1]).filename().string() + "-home"));
+    if (!own.ok()) return std::fprintf(stderr, "refused: %s\n", own.why().c_str()), 1;
     const fs::path work = fs::absolute(argv[1]).lexically_normal();  // a catalog's addresses hold no ".."
     std::error_code ec;
     fs::remove_all(work, ec);  // the test's own folder (the build's setup_download_work)
@@ -208,6 +214,7 @@ int main(int argc, char** argv) {
     std::printf("skip the download: this build has no libarchive\n");
 #endif
     fs::remove_all(work, ec);  // nothing of the game's kept
+    for (const std::string& c : rekit_test::changed(real)) ++failures, std::fprintf(stderr, "FAILED a real user folder changed: %s\n", c.c_str());
     std::printf("%s (%d failed)\n", failures ? "FAILED" : "passed", failures);
     return failures ? 1 : 0;
 }

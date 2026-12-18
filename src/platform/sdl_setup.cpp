@@ -5,6 +5,7 @@
 #include "setup/versions.h"
 
 #include <rekit/archive.h>
+#include <rekit/family.h>
 #include <rekit/family_root.h>
 #include <rekit/files.h>
 #include <rekit/game_folder.h>
@@ -89,7 +90,7 @@ std::string describe(const rekit::Found& f) {
 }
 
 // The rebuild on the kit's screens: its title and its badge (data/setup/badge.png, beside the program;
-// tools/package/ICONS.md). The look is the kit's, the same in every game (re-setup-kit one_look).
+// tools/package/ICONS.md). The look is the kit's, the same in every game (re-kit one_look).
 // Nothing in it is the original game's.
 rekit::sdl::Theme theme() {
     rekit::sdl::Theme t;
@@ -551,7 +552,7 @@ int print_setup_status(const std::string& given, const std::string& builtin, con
 }
 
 std::string settled_user_folder() {
-    char* pref = SDL_GetPrefPath(setup::kOrganisation, setup::kApplication);  // made if missing
+    char* pref = SDL_GetPrefPath(rekit::family().folder, setup::kApplication);  // made if missing
     if (!pref) return "";
     const std::string folder = pref;
     SDL_free(pref);

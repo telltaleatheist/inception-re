@@ -1,4 +1,4 @@
-"""The known-files table (re-setup-kit's parse_known_files; docs/plan-old-installs.md there): every file the Windows
+"""The known-files table (re-kit's parse_known_files; docs/plan-old-installs.md there): every file the Windows
 releases that wrote no rebuild-files.sha256 shipped (chi-v0.1.0, 1.0.0 and 1.0.1), with every SHA-256 it had, one
 line a pair in sha256sum's format. The Setup (and the program's start) clears such a release's orphaned Setup folder
 by name and sum from it, never by name alone (an edited file stays).
@@ -31,7 +31,7 @@ def table(zips):
                     raise ValueError(f"{z.name}: an entry that isn't a plain relative name: {i.filename}")
                 pairs.add((hashlib.sha256(source.read(i)).hexdigest(), "/".join(parts)))
     lines = ["# The files the Windows releases without a rebuild-files.sha256 shipped, each with every SHA-256 it had",
-             "# (tools/package/known_files.py writes this; re-setup-kit's parse_known_files reads it)."] + heads
+             "# (tools/package/known_files.py writes this; re-kit's parse_known_files reads it)."] + heads
     lines += [f"{s}  {n}" for s, n in sorted(pairs, key=lambda p: (p[1], p[0]))]
     return "\n".join(lines) + "\n"
 

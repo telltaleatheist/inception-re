@@ -1,4 +1,4 @@
-// The setup recipe for re-setup-kit (extern/re-setup-kit, DESIGN.md there):
+// The setup recipe for re-kit (extern/re-kit, DESIGN.md there):
 // what a copy of the game is, where it may be, how it is copied into the
 // player's folder, and the launcher contract's --status. The kit knows no
 // game; everything about this one is here. Nothing in it reads or prints the
@@ -32,8 +32,7 @@ inline constexpr const char* kOriginalCatalogs[] = {
 inline constexpr const char* kCatalogKey = "4e2d26a76ab9f92876ca86aa915b9d61de1ed93b854610be07c70179136bfced";
 inline constexpr const char* kOriginalKey = "chi";
 // The player's folder (the import, the saves, settings.ini): SDL's per-user
-// folder for these names, under the family's folder (BattleTech).
-inline constexpr const char* kOrganisation = "BattleTech";
+// folder for kApplication, under the family's folder (rekit::family().folder).
 inline constexpr const char* kApplication = "Inception Rebuild";
 // The same folder's earlier names, newest first, each straight in the
 // per-user base (SDL_GetPrefPath("", name)). The first with something in it
@@ -63,7 +62,7 @@ bool has_content(const std::string& dir);
 // with something in it while `folder` has nothing (a move not made yet, or
 // one that failed: it stays in use), ending in a separator; "" otherwise.
 std::string unmoved_folder(const std::string& folder);
-// The player's folder: CHR_DATA_DIR, else pref_folder(kOrganisation,
+// The player's folder: CHR_DATA_DIR, else pref_folder(rekit::family().folder,
 // kApplication), or an earlier one while it is still in use (unmoved_folder).
 // Not made here.
 std::string user_folder();

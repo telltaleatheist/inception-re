@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <set>
 
+#include <rekit/family.h>
 #include <rekit/family_root.h>
 
 #include "setup/known_files_table.h"  // generated from tools/package/known-files.txt: kKnownFilesTable
@@ -34,7 +35,7 @@ std::vector<std::string> old_install_folders(const std::vector<std::string>& bas
     for (const std::string& b : bases) {
         if (b.empty()) continue;
         add(fs::path(b) / kFolderName);
-        add(fs::path(b) / "BattleTech" / kFolderName);
+        add(fs::path(b) / rekit::family().folder / kFolderName);
     }
     if (!family_root.empty()) add(fs::path(family_root) / kFolderName);
     return out;

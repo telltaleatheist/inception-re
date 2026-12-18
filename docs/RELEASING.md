@@ -28,7 +28,7 @@ steps.
   `rebuild-files.sha256`, the record of the package's own files that the
   in-game menu's CHECK MY FILES reads, written last (in the Mac app it covers
   `Contents/Resources`, written before the signature).
-- `LICENSE`, a `README.txt`, and `licenses/`: SDL's, re-setup-kit's,
+- `LICENSE`, a `README.txt`, and `licenses/`: SDL's, re-kit's,
   stb's, miniz's, Monocypher's, the kit's built-in fonts' (OFL),
   libarchive's, zlib's and xz's. The AppImage also has
   `licenses/appimage-runtime/`: the type-2 runtime that starts it is a
@@ -129,7 +129,7 @@ of what the compiler writes (`CHR_TRIM_PATHS`).
   the read-me. Its bundle id is `io.github.inceptionre.chi`.
   - Without a signing identity (a check build, the workflow), everything is
     signed ad hoc and the first start needs right-click, Open.
-  - With one, re-setup-kit's `tools/macos/sign_notarize.sh` signs instead
+  - With one, re-kit's `tools/macos/sign_notarize.sh` signs instead
     (`sign_app`): a Developer ID, the hardened runtime and a timestamp. It
     then signs the dmg, notarizes it, and staples the ticket to the dmg and
     the app (`notarize_dmg`), and the `.sha256` is written after that. Who

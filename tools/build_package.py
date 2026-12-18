@@ -90,10 +90,10 @@ SMOKE_SECONDS = 120
 MAC_ARCHS = ("arm64", "x86_64")
 
 
-# re-setup-kit's Mac signing (its README, Mac signing): a Developer ID, the hardened runtime and
+# re-kit's Mac signing (its README, Mac signing): a Developer ID, the hardened runtime and
 # notarization. Who signs comes from the environment alone (RE_SIGN_IDENTITY, RE_NOTARY_PROFILE),
 # never from here; without an identity the package is signed ad hoc, as a check build is.
-SIGNER = "extern/re-setup-kit/tools/macos/sign_notarize.sh"
+SIGNER = "extern/re-kit/tools/macos/sign_notarize.sh"
 
 
 def developer_id():
@@ -289,7 +289,7 @@ def kit_notice_files(build):
 
 # The record of a package's own files the in-game menu's CHECK MY FILES reads (the kit's include/rekit/manifest.h).
 FILES_RECORD = "rebuild-files.sha256"
-FILES_MANIFEST = "extern/re-setup-kit/tools/files_manifest.py"
+FILES_MANIFEST = "extern/re-kit/tools/files_manifest.py"
 
 
 def write_files_record(root, folder):
@@ -331,7 +331,7 @@ def stage_common(root, build, sdl, resources):
     shutil.copy2(root / "data" / KIT_SETTINGS, resources / KIT_SETTINGS)
     notices = resources / "licenses"
     notices.mkdir(exist_ok=True)
-    kit = root / "extern/re-setup-kit"
+    kit = root / "extern/re-kit"
     for name, source in [("SDL-LICENSE.txt", sdl / "LICENSE.txt"), ("re-setup-kit-LICENSE", kit / "LICENSE"),
                          ("stb-LICENSE", kit / "third_party/stb/LICENSE"),
                          ("miniz-LICENSE", kit / "third_party/miniz/LICENSE"),

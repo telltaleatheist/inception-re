@@ -1,7 +1,7 @@
 # The setup and the launcher contract
 
 The rebuild installs the same way as the rest of the family's rebuilds. The
-shared parts come from re-setup-kit (`extern/re-setup-kit`, a submodule, MIT;
+shared parts come from re-kit (`extern/re-kit`, a submodule, MIT;
 its DESIGN.md has the contract): it finds a copy of a game in whatever the
 player points at (the program, its folder, an archive it came in, at any
 depth), copies it safely, and answers the launcher. The kit knows no game.
@@ -100,7 +100,7 @@ A name that still can't be turned into text ends a start with a message
 
 ### The game's folder
 
-The kit's `game_location` (re-setup-kit's DESIGN.md, Where a game lives) names
+The kit's `game_location` (re-kit's DESIGN.md, Where a game lives) names
 the folder the game lives in, judged by what it holds: a zip's or tarball's
 folder holding only the package's files, the Setup's folder, an AppImage's
 `<family folder>/Inception Rebuild`, or the Mac app's folder. Without one (a

@@ -1,4 +1,4 @@
-// The setup recipe (src/setup/setup.h) over re-setup-kit, on folders made in
+// The setup recipe (src/setup/setup.h) over re-kit, on folders made in
 // the work folder. The game-free parts always run: the player's folder's name
 // and its move from the earlier names, settings.ini's game_folder, the
 // verdicts on folders that are not the game or are another version, an
@@ -13,6 +13,8 @@
 //
 //     setup_test <work folder> [<game folder>]
 #if !defined(_WIN32)
+#include "own_home.h"
+#include <rekit/family.h>
 #include <sys/stat.h>
 #endif
 #include "setup/setup.h"
@@ -160,7 +162,7 @@ void user_folder_move(const fs::path& base) {
 }
 
 void game_free(const fs::path& work) {
-    const std::string pf = setup::pref_folder(setup::kOrganisation, setup::kApplication);
+    const std::string pf = setup::pref_folder(rekit::family().folder, setup::kApplication);
     check(pf.find("BattleTech") != std::string::npos && pf.find("Inception Rebuild") != std::string::npos,
           "the player's folder is BattleTech/Inception Rebuild");
     set_env("CHR_DATA_DIR", (work / "configured").string());
@@ -674,6 +676,10 @@ void brought_saves(const fs::path& work) {
 
 int main(int argc, char** argv) {
     if (argc < 2 || argc > 3) return std::fprintf(stderr, "usage: setup_test <work folder> [<game folder>]\n"), 2;
+    rekit::use_family(rekit::kBattleTechFamily);
+    const std::vector<rekit_test::RealPlace> real = rekit_test::watch({"Inception Rebuild"});
+    const rekit_test::UserFolders own(fs::path(argv[1]).parent_path() / (fs::path(argv[1]).filename().string() + "-home"));
+    if (!own.ok()) return std::fprintf(stderr, "refused: %s\n", own.why().c_str()), 1;
     const fs::path work = argv[1];
     std::error_code ec;
     fs::remove_all(work, ec);  // the test's own folder (the build's setup_work)
@@ -692,6 +698,7 @@ int main(int argc, char** argv) {
     if (amiga && fs::exists(amiga, e2)) with_amiga(work / "with-amiga", amiga);
     else std::printf("skip the Amiga parts: no Amiga copy (CHR_AMIGA_COPY)\n");
     fs::remove_all(work, ec);  // nothing of the game's kept
+    for (const std::string& c : rekit_test::changed(real)) ++failures, std::fprintf(stderr, "FAILED a real user folder changed: %s\n", c.c_str());
     std::printf("%s (%d failed)\n", failures ? "FAILED" : "passed", failures);
     return failures ? 1 : 0;
 }
