@@ -201,6 +201,9 @@ add_test(NAME chrtests COMMAND chrtests)
 add_executable(setup_test tests/setup_test.cpp)
 target_link_libraries(setup_test PRIVATE chrsetup rekit_test_build)
 target_include_directories(setup_test PRIVATE extern/re-kit/tests)
+if(MSVC)
+  target_sources(setup_test PRIVATE tools/windows/utf8.manifest)  # the program's code page (docs/setup.md, "Names on Windows")
+endif()
 add_test(NAME setup COMMAND setup_test "${CMAKE_BINARY_DIR}/setup_work" "${CHR_GAME_DIR}")
 
 # Earlier Setups' folders (src/setup/old_installs.h): the table, the folders, twins through the kit.
