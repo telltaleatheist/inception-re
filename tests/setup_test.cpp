@@ -173,11 +173,16 @@ void game_free(const fs::path& work) {
     user_folder_move(work / "family");
 
     // The kit's core alone (BT-90): a disc image the player picks is refused in plain words, and the search looks in
-    // no Downloads, Desktop, Documents or drive.
+    // no drive. BT-103: it knows the catalog's download by name and size, and on the Mac doesn't look in Downloads.
     write(work / "disc" / "btech.iso", "not read");
     const rekit::Found iso = rekit::find_source((work / "disc" / "btech.iso").string(), setup::rules(), nullptr);
     check(iso.kind == rekit::Found::kNothing && iso.refused == rekit::kCantReadMessage, "a disc image: refused, no disc reader");
-    check(!setup::hints().scan_downloads && !setup::hints().scan_drives, "no search of Downloads or drives");
+    check(!setup::hints().scan_drives, "no search of drives");
+    check(setup::hints().scan_downloads && !setup::hints().mac_downloads, "Downloads searched, but not on the Mac");
+    check(setup::hints().known_files.size() == 1 &&
+              setup::hints().known_files[0].name == "BattleTech-The-Crescent-Hawks-Inception_DOS_EN.zip" &&
+              setup::hints().known_files[0].size == 332110,
+          "the catalog's download known by name and size");
 
     // settings.ini's game_folder: read, and written with the other lines kept.
     write(work / "ini" / setup::kSettingsFile, "; a comment\nspeed=2\n  game_folder = /some/where  \n");
