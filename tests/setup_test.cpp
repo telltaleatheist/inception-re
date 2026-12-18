@@ -12,9 +12,9 @@
 // CHR_AMIGA_COPY, when set, names an Amiga copy for its parts.
 //
 //     setup_test <work folder> [<game folder>]
-#if !defined(_WIN32)
 #include "own_home.h"
 #include <rekit/family.h>
+#if !defined(_WIN32)
 #include <sys/stat.h>
 #endif
 #include "setup/setup.h"
