@@ -78,6 +78,7 @@ TEST(menu_layer_over_the_game) {
     const std::string kept = kit_test ? kit_test : "";
     set_env("RE_KIT_TEST", nullptr);
     set_env("RE_LAUNCHER", "1");
+    set_env("REKIT_SPLASH_SECONDS", "0");  // the start splash takes the first key (menu_layer_holds_the_game_behind_the_start_splash)
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
         chrtest::skip(std::string("no dummy video: ") + SDL_GetError());
@@ -122,6 +123,50 @@ TEST(menu_layer_over_the_game) {
         menu.event(key(window, SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, SDL_KMOD_NONE));
         CHECK(!menu.open() && !menu.paused() && resumes == 1);
         CHECK(!quit && !menu.closing_for_setup());
+        SDL_DestroyWindow(window);
+    }
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    set_env("REKIT_SPLASH_SECONDS", nullptr);
+    set_env("RE_LAUNCHER", nullptr);
+    set_env("RE_KIT_TEST", kit_test ? kept.c_str() : nullptr);
+    std::filesystem::remove_all(user, ec);
+}
+
+// The kit's start splash holds the game through the layer's pause and resume, with no hook of the game's own: paused
+// from its first frame, a key skips it (the kit's, not the game's) and the game goes on.
+TEST(menu_layer_holds_the_game_behind_the_start_splash) {
+    const std::filesystem::path user = std::filesystem::path(CHR_TEST_SCRATCH) / "menu_splash";
+    std::error_code ec;
+    std::filesystem::remove_all(user, ec);
+    std::filesystem::create_directories(user, ec);
+    const char* kit_test = std::getenv("RE_KIT_TEST");
+    const std::string kept = kit_test ? kit_test : "";
+    set_env("RE_KIT_TEST", nullptr);
+    set_env("RE_LAUNCHER", "1");
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+        chrtest::skip(std::string("no dummy video: ") + SDL_GetError());
+        return;
+    }
+    SDL_Window* window = SDL_CreateWindow("menu splash", 640, 400, SDL_WINDOW_HIDDEN);
+    CHECK(window != nullptr);
+    if (window) {
+        const auto hooks = menu_hooks((user / "no game here").string(), user.string(), user.string(), "");
+        std::vector<std::uint32_t> delivered;
+        int pauses = 0, resumes = 0;
+        MenuLayer::Game game;
+        game.deliver = [&](const SDL_Event& e) { delivered.push_back(e.type); };
+        game.pause = [&] { ++pauses; };
+        game.resume = [&] { ++resumes; };
+        MenuLayer menu(window, hooks, menu_theme(), std::move(game));
+        int w = 0, h = 0;
+        SDL_GetWindowSizeInPixels(window, &w, &h);
+
+        draws(menu, w, h);  // the first frame
+        CHECK(menu.paused() && pauses == 1 && resumes == 0 && !menu.open());
+        menu.event(key(window, SDLK_UP, SDL_SCANCODE_UP, SDL_KMOD_NONE));
+        CHECK(delivered.empty());  // the skip is the kit's
+        CHECK(!menu.paused() && resumes == 1 && !menu.open());
         SDL_DestroyWindow(window);
     }
     SDL_QuitSubSystem(SDL_INIT_VIDEO);

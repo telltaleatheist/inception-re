@@ -21,6 +21,7 @@
 
 #include <rekit/archive.h>
 #include <rekit/files.h>
+#include <rekit/sources.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -168,6 +169,13 @@ void game_free(const fs::path& work) {
     set_env("CHR_DATA_DIR", "");
 
     user_folder_move(work / "family");
+
+    // The kit's core alone (BT-90): a disc image the player picks is refused in plain words, and the search looks in
+    // no Downloads, Desktop, Documents or drive.
+    write(work / "disc" / "btech.iso", "not read");
+    const rekit::Found iso = rekit::find_source((work / "disc" / "btech.iso").string(), setup::rules(), nullptr);
+    check(iso.kind == rekit::Found::kNothing && iso.refused == rekit::kCantReadMessage, "a disc image: refused, no disc reader");
+    check(!setup::hints().scan_downloads && !setup::hints().scan_drives, "no search of Downloads or drives");
 
     // settings.ini's game_folder: read, and written with the other lines kept.
     write(work / "ini" / setup::kSettingsFile, "; a comment\nspeed=2\n  game_folder = /some/where  \n");

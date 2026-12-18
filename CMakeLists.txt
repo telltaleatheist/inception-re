@@ -153,7 +153,7 @@ file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/setup/known_files_table.h" 
      CONTENT "#pragma once\n// Generated from tools/package/known-files.txt.\ninline constexpr const char* kKnownFilesTable = R\"KF(@CHR_KNOWN_FILES@)KF\";\n")
 add_library(chrsetup STATIC src/setup/old_names.cpp src/setup/old_installs.cpp src/setup/setup.cpp src/setup/versions.cpp)
 target_include_directories(chrsetup PUBLIC src PRIVATE "${CMAKE_BINARY_DIR}/generated")
-target_link_libraries(chrsetup PUBLIC chrformats rekit)
+target_link_libraries(chrsetup PUBLIC chrformats rekit_core)  # the kit's core alone: no disc, CD audio, cabinet or 3DS module (DESIGN.md "Modules")
 if(WIN32)
   target_link_libraries(chrsetup PUBLIC shell32 ole32)  # SHGetKnownFolderPath, CoTaskMemFree
 endif()
@@ -238,7 +238,7 @@ if(SDL3_FOUND)
     src/platform/text_layer.cpp
   )
   target_include_directories(chrplatform PUBLIC src)
-  target_link_libraries(chrplatform PUBLIC chrgame chrsetup rekit_sdl SDL3::SDL3)
+  target_link_libraries(chrplatform PUBLIC chrgame chrsetup rekit_sdl_core SDL3::SDL3)
   target_compile_definitions(chrplatform PRIVATE CHR_VERSION="${CHR_VERSION}")
 
   # The tests of the saves that need no game folder, with the libraries chr is

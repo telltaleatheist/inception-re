@@ -92,6 +92,11 @@ A name that still can't be turned into text ends a start with a message
    image's contents, or a download is copied into the game folder's
    `install`: staged as `install.new`, then swapped in, so a failure or a
    cancel leaves nothing behind. The player's original is only read.
+   The setup links the kit's core alone (`rekit_core`, `rekit_sdl_core`: no
+   disc, CD audio, cabinet or 3DS module). A disc image or cue sheet the
+   player picks is refused with the kit's "This game can't read that kind of
+   file.", and the search looks in no Downloads, Desktop, Documents or disc
+   drive (`hints()`: `scan_downloads`, `scan_drives` off).
 
 ### The game's folder
 
