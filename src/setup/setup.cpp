@@ -362,10 +362,12 @@ rekit::SearchHints hints() {
     for (const char* p : parents)
         for (const char* n : names) h.other_folders.push_back(std::string(p) + n);
     h.drop_in = true;
-    // No disc reader (the kit's core alone) and no known download names: the kit's search of Downloads, the Desktop,
-    // Documents and disc drives would find nothing this game reads.
-    h.scan_downloads = false;
+    // BT-103: the download the catalog names (its "original"), looked for in Downloads, the Desktop and Documents on
+    // Windows and Linux. No disc reader, so no drive look; on the Mac no look in Downloads: the game downloads its
+    // files itself when none are found.
+    h.known_files = {{"BattleTech-The-Crescent-Hawks-Inception_DOS_EN.zip", 332110}};
     h.scan_drives = false;
+    h.mac_downloads = false;
     return h;
 }
 
