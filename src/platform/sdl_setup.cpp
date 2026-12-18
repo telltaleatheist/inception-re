@@ -254,7 +254,8 @@ rekit::sdl::Game kit_game(const std::string& user, const std::vector<std::string
     const std::string pdir = program_dir();
     g.search = [user, pdir] {
         bool s = false;
-        return setup::find_install({game_install(user)}, user, pdir, &s);
+        if (std::string found = setup::find_install({game_install(user)}, user, pdir, &s); !found.empty()) return found;
+        return setup::find_download();
     };
     g.in_place = in_place;
     g.describe = describe;

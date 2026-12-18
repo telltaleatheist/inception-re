@@ -152,6 +152,9 @@ std::string first_found(const std::vector<std::string>& places,
 // levels down). `searched` says the answer came from the search (offered,
 // never taken unasked). "" when none. What can't be read is passed over and
 // nothing is thrown: why is said on stderr.
+// The catalog's download in Downloads (the Desktop and Documents too, but not on the Mac), else "" (BT-103).
+std::string find_download();
+
 std::string find_install(const std::vector<std::string>& known, const std::string& user,
                          const std::string& program_dir, bool* searched);
 

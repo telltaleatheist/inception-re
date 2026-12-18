@@ -442,6 +442,22 @@ std::string first_found(const std::vector<std::string>& places,
     return "";
 }
 
+
+// BT-103: the catalog's download where the kit looks for one (Downloads, the Desktop and Documents on Windows and
+// Linux; nowhere on the Mac, hints().mac_downloads), when an archive reader opens it: its path, else "".
+std::string find_download() {
+    if (!rekit::archives_supported()) return "";
+    for (const std::string& place : rekit::download_candidates(hints())) {
+        try {
+            const rekit::Found f = rekit::find_source(place, rules());
+            if (f.kind != rekit::Found::kNothing && f.game == kId) return place;
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "setup: %s can't be looked at: %s\n", place.c_str(), e.what());
+        }
+    }
+    return "";
+}
+
 std::string find_install(const std::vector<std::string>& known, const std::string& user,
                          const std::string& program_dir, bool* searched) {
     if (searched) *searched = false;
