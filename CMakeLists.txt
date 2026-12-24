@@ -290,10 +290,14 @@ if(SDL3_FOUND)
   if(MSVC)
     target_sources(chr PRIVATE tools/windows/utf8.manifest)
   endif()
-  # The program's icon on Windows (tools/package/ICONS.md): the first icon resource is the one shown.
+  # The program's icon (tools/package/ICONS.md) and version details on Windows.
   if(WIN32)
-    file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/chi.rc"
-         CONTENT "1 ICON \"${CMAKE_SOURCE_DIR}/tools/package/chi.ico\"\n" @ONLY)
+    set(CHI_RC_VERSION "${CHR_VERSION}")
+    set(CHI_RC_NUMBERS "0,0,0,0")
+    if(CHI_RC_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)")
+      set(CHI_RC_NUMBERS "${CMAKE_MATCH_1},${CMAKE_MATCH_2},${CMAKE_MATCH_3},0")
+    endif()
+    configure_file(tools/package/chi.rc.in "${CMAKE_BINARY_DIR}/chi.rc" @ONLY)
     target_sources(chr PRIVATE "${CMAKE_BINARY_DIR}/chi.rc")
   endif()
   # The repo's default interface texts, next to the program (docs/text.md).
