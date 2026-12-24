@@ -80,18 +80,16 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; unelevated, so in an all-users install every user may change it. The
 ; uninstaller removes it only when empty (Inno's own rule for [Dirs]); one
 ; holding files is removed only when the player says so ([Code], the last step).
-Name: "{app}\install"; Permissions: users-modify
+Name: "{app}\install"; Permissions: users-modify; BeforeInstall: MarkEarly
 
 [Files]
-Source: "{#Dist}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; The program last and no [InstallDelete], so a Setup stopped part way (a shutdown) leaves the old game, which updates
+; again (docs/RELEASING.md, A Setup stopped part way). A file a version drops goes in RemoveEarlierFiles, by name.
+Source: "{#Dist}\*"; DestDir: "{app}"; Excludes: "\chi.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Dist}\chi.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; The files the Setups before records installed, by name and sum, for an old install with no record ([Code],
 ; ClearOldInstall; the program's start reads the same table).
 Source: "known-files.txt"; DestDir: "{tmp}"; Flags: dontcopy
-
-[InstallDelete]
-; data\ is ours and replaced whole, so a file an earlier version shipped and
-; this one dropped doesn't linger. Nothing else in {app} is touched.
-Type: filesandordirs; Name: "{app}\data"
 
 [Icons]
 Name: "{autoprograms}\Inception Rebuild"; Filename: "{app}\chi.exe"; WorkingDir: "{app}"; Comment: "The Crescent Hawk's Inception, rebuilt"
@@ -120,6 +118,7 @@ RemoveGameFiles=Also remove the copy of the game it set up, in %1?%n%nYour own c
 const
   GameKey = 'chi';
   GameFolder = 'Inception Rebuild';
+  GameProgram = 'chi.exe';
   OldDefault = 'Inception Rebuild';  // what every earlier Setup defaulted to, under {autopf}
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#UninstallName}';
 
@@ -682,6 +681,110 @@ begin
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + Notes;
 end;
 
+// --- A Setup stopped part way (docs/RELEASING.md); the same in every game's Setup but the folders and files named. ---
+var
+  FolderPassed: String;  // the folder NextButtonClick's check let through
+  EarlyMark, Installed: Boolean;
+  EarlyRootHad: Boolean;
+
+procedure WriteGameMark(const Dir: String);
+var
+  Mark: TArrayOfString;
+begin
+  // re-kit's game_folder.h, its words
+  SetArrayLength(Mark, 2);
+  Mark[0] := '# A game''s folder, made by a rebuild''s launcher or the game''s setup: its program and its game files.';
+  Mark[1] := 'game=' + GameKey;
+  WriteUtf8(AddBackslash(Dir) + 'rebuild-game-folder.txt', Mark);
+end;
+
+// Before the first file, so the next Setup knows a stopped first install's folder. It names the game, no version.
+procedure MarkEarly();
+var
+  App: String;
+begin
+  App := ExpandConstant('{app}');
+  if EarlyMark or not SameDir(App, FolderPassed) or FileExists(AddBackslash(App) + 'rebuild-game-folder.txt') then exit;
+  EarlyMark := True;
+  WriteGameMark(App);
+end;
+
+// A Setup that failed and took its files back: the mark goes too, and the folders only it kept.
+procedure TakeEarlyMarkBack();
+var
+  App: String;
+begin
+  if not EarlyMark or Installed then exit;
+  App := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
+  if not OnlyMarkLeft(App) then exit;
+  DeleteFile(AddBackslash(App) + 'rebuild-game-folder.txt');
+  if RemoveDir(App) and not EarlyRootHad then RemoveDir(ExtractFileDir(App));
+end;
+
+// Inno's name for a file it is writing: is-<5 to 10 letters and digits>.tmp.
+function StoppedName(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if (Length(Name) < 12) or (Length(Name) > 17) or (Copy(Name, 1, 3) <> 'is-') or (Copy(Name, Length(Name) - 3, 4) <> '.tmp') then exit;
+  for I := 4 to Length(Name) - 4 do
+    if not (((Name[I] >= '0') and (Name[I] <= '9')) or ((Name[I] >= 'A') and (Name[I] <= 'Z'))) then exit;
+  Result := True;
+end;
+
+procedure RemoveStoppedIn(const Dir: String; Deep: Boolean);
+var
+  F: TFindRec;
+begin
+  if not FindFirst(Dir + '\*', F) then exit;
+  try
+    repeat
+      if F.Attributes and FILE_ATTRIBUTE_REPARSE_POINT <> 0 then continue;
+      if F.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then begin
+        if Deep and (F.Name <> '.') and (F.Name <> '..') then RemoveStoppedIn(Dir + '\' + F.Name, True);
+      end else if StoppedName(F.Name) then begin
+        if DeleteFile(Dir + '\' + F.Name) then Log(GameFolder + ' Setup: a stopped Setup''s file removed: ' + Dir + '\' + F.Name)
+        else Log(GameFolder + ' Setup: a stopped Setup''s file could not be removed: ' + Dir + '\' + F.Name);
+      end;
+    until not FindNext(F);
+  finally
+    FindClose(F);
+  end;
+end;
+
+// The program's own folders, never install\ or another the player fills.
+procedure RemoveStoppedFiles();
+var
+  App: String;
+begin
+  App := RemoveBackslash(ExpandConstant('{app}'));
+  RemoveStoppedIn(App, False);
+  RemoveStoppedIn(App + '\data', True);
+  RemoveStoppedIn(App + '\licenses', True);
+end;
+
+// A stopped first install's uninstaller has an empty list (Inno fills it last): it can't run, and Inno would put a
+// second one beside it. Before an install only; a list there whose size can't be read is a good one.
+procedure RemoveDeadUninstaller();
+var
+  Un: String;
+  ListSize: Integer;
+begin
+  Un := RemoveBackslash(ExpandConstant('{app}')) + '\unins000';
+  if not FileExists(Un + '.exe') then exit;
+  if FileExists(Un + '.dat') and (not FileSize(Un + '.dat', ListSize) or (ListSize <> 0)) then exit;
+  if not DeleteFile(Un + '.exe') then exit;
+  DeleteFile(Un + '.dat');
+  Log(GameFolder + ' Setup: a stopped Setup''s uninstaller without its list removed');
+end;
+
+// Files earlier versions shipped and this one doesn't, each by its exact name, once this version is all in. None: no
+// release since 0.1.0 dropped one. Never a folder whole: a player's file may be in it.
+procedure RemoveEarlierFiles();
+begin
+end;
+
 // Never into a folder holding someone else's files (the original game's own
 // folder often has this game's name), as MW3's Setup does. Taken: the folder
 // this game is installed in now, one with its mark, an empty one, a new one.
@@ -695,7 +798,10 @@ begin
   Result := True;
   if CurPageID <> wpSelectDir then exit;
   Dir := RemoveBackslashUnlessRoot(WizardDirValue());
-  if SameDir(Dir, PreviousAppDir()) or MarkedForUs(Dir) or not HoldsAnything(Dir) then exit;
+  if SameDir(Dir, PreviousAppDir()) or MarkedForUs(Dir) or not HoldsAnything(Dir) then begin
+    FolderPassed := Dir;
+    exit;
+  end;
   Log(GameFolder + ' Setup: refused: ' + Dir + ' already holds files that are not this game''s');
   SuppressibleMsgBox(Dir + ' already holds files that are not this game''s (perhaps the original game''s own folder). ' +
                      'Pick another folder, or an empty one; ' + AddBackslash(FamilyRoot()) + GameFolder + ' is the usual one.',
@@ -714,16 +820,20 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  Mark, Root: TArrayOfString;
+  Root: TArrayOfString;
   App: String;
 begin
+  if CurStep = ssInstall then begin
+    EarlyRootHad := DirExists(ExtractFileDir(RemoveBackslashUnlessRoot(ExpandConstant('{app}'))));
+    RemoveStoppedFiles();
+    RemoveDeadUninstaller();
+  end;
   if CurStep <> ssPostInstall then exit;
+  Installed := True;
   App := ExpandConstant('{app}');
-  // The game's mark (re-kit's game_folder.h, its words), and the family root.
-  SetArrayLength(Mark, 2);
-  Mark[0] := '# A game''s folder, made by a rebuild''s launcher or the game''s setup: its program and its game files.';
-  Mark[1] := 'game=' + GameKey;
-  WriteUtf8(AddBackslash(App) + 'rebuild-game-folder.txt', Mark);
+  if FileExists(AddBackslash(App) + GameProgram) then RemoveEarlierFiles();
+  // The game's mark, and the family root.
+  WriteGameMark(App);
   SetArrayLength(Root, 4);
   Root[0] := 'root=' + ExtractFileDir(RemoveBackslashUnlessRoot(App));
   if IsAdminInstallMode() then Root[1] := 'scope=all' else Root[1] := 'scope=user';
@@ -735,6 +845,11 @@ begin
   // the proof, uninstaller or not); then every earlier Setup's folder no uninstaller points to.
   if (PreviousAppDir() <> '') and IsOldPlace(PreviousAppDir()) then ClearOldInstall(RemoveBackslash(PreviousAppDir()), True);
   ClearOldInstalls();
+end;
+
+procedure DeinitializeSetup();
+begin
+  TakeEarlyMarkBack();
 end;
 
 // The game folder's two marks, which [Code] and the game wrote (the uninstaller doesn't know them), and then the
@@ -753,6 +868,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Install: String;
 begin
+  if CurUninstallStep = usUninstall then RemoveStoppedFiles();
   if CurUninstallStep <> usPostUninstall then exit;
   Install := ExpandConstant('{app}\install');
   if not DirExists(Install) then begin

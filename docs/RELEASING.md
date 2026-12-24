@@ -146,6 +146,26 @@ of what the compiler writes (`CHR_TRIM_PATHS`).
   desktop shortcuts. Its uninstaller leaves the player's folder alone. The
   AppId is this project's own and stays the same in every version, so a new
   Setup upgrades in place.
+  **A Setup stopped part way.** Windows shutting down ends a Setup where it
+  is, and nothing is taken back. So:
+  - `chi.exe` is the last file written. Until then the old game is there, with
+    some of the new version's files beside it, and updates again.
+  - Nothing is removed before that, and `data` and `licenses` are never
+    emptied: a player's file may be in them. **A file a version no longer
+    ships must be added, by its exact name, to `RemoveEarlierFiles`** in
+    `installer.iss`. None so far: every release from 0.1.0 to 1.4.0 was
+    compared.
+  - The next Setup, and the uninstaller, remove the half-written files
+    (`is-*.tmp`) a stopped one left in the program's own folders, never in
+    `install`. The next Setup also removes a stopped first install's
+    uninstaller, which has an empty list and can't run.
+  - The folder gets the game's mark before the first file, once the Setup's
+    own check has passed it, so a first install that was stopped can be
+    finished. The mark only names the game; a copy counts as installed by its
+    program. A Setup that fails and takes its files back takes the mark too.
+  - re-kit's `tools/windows/stopped_setup_cases.ps1` stops a stand-in Setup
+    after its first, middle, last but one and last file and checks all of
+    this, with the Setup before it as the break.
 - **Linux**: every run makes `Inception-vX.Y.Z-linux-x86_64.tar.gz`,
   the checks' form. It holds `chi` with `libSDL3.so.0` beside it (found
   through `$ORIGIN`, which `ldd` confirms on the unpacked copy) and the rest
