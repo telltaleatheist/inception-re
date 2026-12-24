@@ -153,7 +153,7 @@ of what the compiler writes (`CHR_TRIM_PATHS`).
   - Nothing is removed before that, and `data` and `licenses` are never
     emptied: a player's file may be in them. **A file a version no longer
     ships must be added, by its exact name, to `RemoveEarlierFiles`** in
-    `installer.iss`. None so far: every release from 0.1.0 to 1.4.0 was
+    `installer.iss`. None so far: every release from 0.1.0 to 1.4.1 was
     compared.
   - The next Setup, and the uninstaller, remove the half-written files
     (`is-*.tmp`) a stopped one left in the program's own folders, never in
