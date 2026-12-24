@@ -10,3 +10,11 @@ update to its freeze of 2026-12-17. Fold them into "New in X.Y.Z" and remove thi
   game doesn't read,** instead of "no copy was found" in it (no image was ever read). To play from a
   CD image, open (mount) it and pick the game's folder on it. The program is a little smaller,
   without the disc-image reader.
+
+After 1.4.0, from the kit's update to abe83a0 (the lines above were written before 1.4.0, which has the first two):
+
+- **Setting the game up again from a download keeps what I find of yours in its folder:** a file you added stays
+  where it was, and a game file you changed goes to a "kept files" folder beside the new ones. Before, they were
+  deleted with the old copy.
+- **On a Mac, an update keeps files you put inside the app** the same way.
+- **A and B on a controller are the ones printed on it** in the setup and its menu, on a Nintendo controller too.

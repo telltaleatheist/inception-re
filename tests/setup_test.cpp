@@ -23,6 +23,8 @@
 
 #include <rekit/archive.h>
 #include <rekit/files.h>
+#include <rekit/manifest.h>
+#include <rekit/player_files.h>
 #include <rekit/sources.h>
 
 #include <cstdio>
@@ -475,6 +477,21 @@ void with_game(const fs::path& work, const fs::path& game) {
     check(fs::exists(out / setup::kInstallMarker), "our install carries its marker");
     r = setup::install(f, out.string());
     check(r.ok, "installing again replaces our own install");
+    // Again with the kit's list of what is the game's (BT-200): a file the player added stays in its place, one they
+    // changed goes to "kept files", the game's own in its place; twice, nothing more moves.
+    {
+        std::string why;
+        check(rekit::write_manifest(out.string(), {}, nullptr, &why), "the list of the game's files is written");
+        write(out / "MINE.TXT", "the player's");
+        write(out / "BTECH.EXE", "changed");
+        for (int round = 0; round < 2; ++round) {
+            r = setup::install(f, out.string());
+            check(r.ok && read(out / "MINE.TXT") == "the player's" && read(out / rekit::kKeptFolder / "BTECH.EXE") == "changed" &&
+                      read(out / "BTECH.EXE") == read(copy / "BTECH.EXE"),
+                  "installing again keeps the player's own files");
+            rekit::write_manifest(out.string(), {}, nullptr, &why);
+        }
+    }
 #if !defined(_WIN32)
     // An install folder that is there, in a folder the setup can't write (an all-users Setup's {app}, where only
     // install\ is the player's to change): filled inside it, the folder itself kept, nothing written beside it.
@@ -677,6 +694,30 @@ void brought_saves(const fs::path& work) {
     check(setup::bring_saves(saves.string(), saves.string()).copied.empty(), "bring: the saves' own folder, nothing");
 }
 
+// The game's marker and the kit's put in place (BT-200), as install() calls it, on made-up files: a second copy put in
+// keeps a file the player added and one they changed.
+void own_files_kept(const fs::path& work) {
+    const fs::path out = work / "install";
+    std::error_code ec;
+    std::string why;
+    const auto copy_in = [&] {
+        const fs::path stage = rekit::stage_folder(out.string());
+        write(stage / setup::kInstallMarker, "made up");
+        write(stage / "DATA" / "A.DAT", "the game's");
+        write(stage / "GAME.EXE", "the game");
+        const bool in = stage == fs::path(out.string() + ".new") ? rekit::swap_in_folder(stage.string(), out.string(), setup::kInstallMarker, ec)
+                                                                 : rekit::put_in_folder(stage.string(), out.string(), setup::kInstallMarker, ec);
+        return in && rekit::write_manifest(out.string(), {}, nullptr, &why);
+    };
+    check(copy_in(), "made up: put in place");
+    write(out / "DATA" / "MINE.DAT", "the player's");
+    write(out / "GAME.EXE", "changed");
+    for (int round = 0; round < 2; ++round)
+        check(copy_in() && read(out / "DATA" / "MINE.DAT") == "the player's" && read(out / rekit::kKeptFolder / "GAME.EXE") == "changed" &&
+                  read(out / "GAME.EXE") == "the game",
+              "made up: put in place again, the player's own files kept");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -689,6 +730,8 @@ int main(int argc, char** argv) {
     std::error_code ec;
     fs::remove_all(work, ec);  // the test's own folder (the build's setup_work)
     fs::create_directories(work);
+    own_files_kept(work / "again");
+    if (std::getenv("SETUP_TEST_AGAIN_ONLY")) return std::printf("again only (%d failed)\n", failures), failures ? 1 : 0;  // nothing that looks for a copy
     game_free(work / "free");
     brought_saves(work / "brought");
     brought_saves_unicode(work / "brought-unicode");
