@@ -179,6 +179,8 @@ of what the compiler writes (`CHR_TRIM_PATHS`).
   - With a player's file left in the folder its mark stays too, so the next
     Setup takes the folder again.
   - The game files in `install` are removed only when the player says so.
+    An `install` that is a link to another place stays: `[Code]` removes only an
+    empty folder, and Inno (`uninsneveruninstall`) none.
 - **Linux**: every run makes `Inception-vX.Y.Z-linux-x86_64.tar.gz`,
   the checks' form. It holds `chi` with `libSDL3.so.0` beside it (found
   through `$ORIGIN`, which `ldd` confirms on the unpacked copy) and the rest

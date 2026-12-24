@@ -81,9 +81,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Dirs]
 ; The original game's files the game sets up beside the program. The game runs
 ; unelevated, so in an all-users install every user may change it. The
-; uninstaller removes it only when empty (Inno's own rule for [Dirs]); one
-; holding files is removed only when the player says so ([Code], the last step).
-Name: "{app}\install"; Permissions: users-modify; BeforeInstall: MarkEarly
+; uninstaller removes it only when empty and never a link ([Code],
+; RemoveOurLeftovers: Inno's own rule takes a link away); one holding files is
+; removed only when the player says so ([Code], the last step).
+Name: "{app}\install"; Permissions: users-modify; Flags: uninsneveruninstall; BeforeInstall: MarkEarly
 
 [Files]
 ; The program last and no [InstallDelete], so a Setup stopped part way (a shutdown) leaves the old game, which updates
@@ -877,7 +878,7 @@ begin
 end;
 
 // What the uninstaller's list may lack (UninstallLogMode): the folders, and a desktop shortcut to this copy an earlier
-// Setup made and the last one was told not to.
+// Setup made and the last one was told not to. An install\ the player made a link stays.
 procedure RemoveOurLeftovers();
 var
   App, Link: String;
@@ -886,7 +887,7 @@ begin
   App := RemoveBackslash(ExpandConstant('{app}'));
   RemoveEmptyIn(App + '\data');
   RemoveEmptyIn(App + '\licenses');
-  RemoveDir(App + '\install');
+  if not IsLinkOrJunction(App + '\install') then RemoveDir(App + '\install');
   Link := ExpandConstant('{autodesktop}\Inception Rebuild.lnk');
   if not FileExists(Link) then exit;
   try
