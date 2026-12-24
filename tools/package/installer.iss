@@ -58,6 +58,9 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog commandline
 UsePreviousPrivileges=yes
+; Not append (Inno's default): the list of an update would keep the entries of the version before, and those until
+; BT-219 deleted data\ whole. What this list then lacks is removed by [Code], RemoveOurLeftovers.
+UninstallLogMode=overwrite
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 SetupIconFile=chi.ico
@@ -100,8 +103,7 @@ Name: "{autodesktop}\Inception Rebuild"; Filename: "{app}\chi.exe"; WorkingDir: 
 Filename: "{app}\chi.exe"; Description: "{cm:LaunchProgram,Inception Rebuild}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-; Only what the installer put in {app}; the player's folder in %APPDATA% stays.
-Type: filesandordirs; Name: "{app}\data"
+; Nothing whole: a player's file may be in data\ or licenses\ (docs/RELEASING.md, Uninstalling). %APPDATA% stays too.
 Type: dirifempty; Name: "{app}"
 
 [Messages]
@@ -852,13 +854,60 @@ begin
   TakeEarlyMarkBack();
 end;
 
-// The game folder's two marks, which [Code] and the game wrote (the uninstaller doesn't know them), and then the
-// folder itself if that left it empty (RemoveDir takes only an empty one).
-procedure RemoveMarks();
+// Folders of the package's left empty: Inno removes only those its last Setup made. One holding a player's file stays.
+procedure RemoveEmptyIn(const Dir: String);
+var
+  F: TFindRec;
 begin
-  DeleteFile(ExpandConstant('{app}\rebuild-game-folder.txt'));
-  DeleteFile(ExpandConstant('{app}\rebuild-games.txt'));
-  RemoveDir(ExpandConstant('{app}'));
+  if not FindFirst(Dir, F) then exit;
+  try
+    if F.Attributes and FILE_ATTRIBUTE_REPARSE_POINT <> 0 then exit;
+  finally
+    FindClose(F);
+  end;
+  if FindFirst(Dir + '\*', F) then
+    try
+      repeat
+        if (F.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (F.Name <> '.') and (F.Name <> '..') then RemoveEmptyIn(Dir + '\' + F.Name);
+      until not FindNext(F);
+    finally
+      FindClose(F);
+    end;
+  RemoveDir(Dir);
+end;
+
+// What the uninstaller's list may lack (UninstallLogMode): the folders, and a desktop shortcut to this copy an earlier
+// Setup made and the last one was told not to.
+procedure RemoveOurLeftovers();
+var
+  App, Link: String;
+  Shell: Variant;
+begin
+  App := RemoveBackslash(ExpandConstant('{app}'));
+  RemoveEmptyIn(App + '\data');
+  RemoveEmptyIn(App + '\licenses');
+  RemoveDir(App + '\install');
+  Link := ExpandConstant('{autodesktop}\Inception Rebuild.lnk');
+  if not FileExists(Link) then exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    if CompareText(Shell.CreateShortcut(Link).TargetPath, App + '\' + GameProgram) = 0 then DeleteFile(Link);
+  except
+    Log(GameFolder + ' uninstall: ' + Link + ' could not be read: ' + GetExceptionMessage);
+  end;
+end;
+
+// The folder's marks go with the folder. With a player's file left in it the game's mark stays: without it the next
+// Setup would refuse the folder.
+procedure RemoveMarks();
+var
+  App: String;
+begin
+  App := RemoveBackslash(ExpandConstant('{app}'));
+  if not DirExists(App) then exit;
+  DeleteFile(App + '\rebuild-game-folder.txt');
+  DeleteFile(App + '\rebuild-games.txt');
+  if not RemoveDir(App) then WriteGameMark(App);
 end;
 
 // The copy of the game the setup made is kept unless the player asks, once,
@@ -868,8 +917,12 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Install: String;
 begin
-  if CurUninstallStep = usUninstall then RemoveStoppedFiles();
+  if CurUninstallStep = usUninstall then begin
+    RemoveStoppedFiles();
+    RemoveEarlierFiles();
+  end;
   if CurUninstallStep <> usPostUninstall then exit;
+  RemoveOurLeftovers();
   Install := ExpandConstant('{app}\install');
   if not DirExists(Install) then begin
     RemoveMarks();

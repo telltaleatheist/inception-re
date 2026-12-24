@@ -674,6 +674,12 @@ class StoppedSetupTests(unittest.TestCase):
         self.assertTrue(files[-1].startswith(r'Source: "{#Dist}\chi.exe"'), files[-1])
         self.assertNotRegex(iss, r"(?m)^\[InstallDelete\]")
 
+    def test_an_uninstall_deletes_no_folder_whole(self):
+        # Inno's default list mode would keep the earlier versions' entry that deletes data (BT-219).
+        iss = (ROOT / "tools/package/installer.iss").read_text(encoding="utf-8")
+        self.assertNotIn("Type: filesandordirs", iss)
+        self.assertIn("\nUninstallLogMode=overwrite\n", iss)
+
 
 if __name__ == "__main__":
     unittest.main()
