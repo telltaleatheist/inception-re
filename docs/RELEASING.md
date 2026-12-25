@@ -231,7 +231,8 @@ The packaging's unit tests (no build, no game files):
 GitHub's runners, one job per platform: Linux (Ubuntu 24.04, the tarball
 and the AppImage, with linuxdeploy, appimagetool and the runtime at the
 releases `tools/deps/get_appimage_tools.sh` pins, checked by SHA-256, the
-AppImage started without FUSE),
+AppImage started without FUSE; a check only, a release's are built in the
+Ubuntu 22.04 base),
 Windows (Windows Server 2022, MSVC: the zip and Setup.exe) and macOS (the
 universal dmg). It runs by hand (workflow_dispatch), and on pushes to main
 that touch `src/`, `tools/`, `tests/`, `CMakeLists.txt`, `extern/` or the workflow.
@@ -254,6 +255,31 @@ one (`label`), which must be a release tag, `chi-vX.Y.Z`, or end in `-test`,
 or every job stops at once. A labelled run has its own concurrency group, so
 a push to main doesn't cancel it.
 
+## The Linux release's system
+
+A program asks for the glibc and the C++ library it was built with, or newer: one built on Ubuntu 24.04 doesn't start
+on Ubuntu 22.04 or Debian 12. So the Linux packages of a release are built in the setup kit's Ubuntu 22.04 base, a
+system in a folder (re-kit's `tools/linux/build_base.sh` and `docs/linux-base.md`, from its commit e086c05; a
+checkout of the kit's own until `extern/re-kit` is pinned that far):
+
+    BASE="<kit>/tools/linux/build_base.sh <folder> --show DIR --show SDL --show GAME"
+    <kit>/tools/linux/build_base.sh <folder> make <folder for its packages>      # once
+    $BASE run tools/deps/build_archive.sh linux                                  # here too: not one built on 24.04
+    $BASE run python3 -I tools/build_package.py --sdl SDL --label chi-vX.Y.Z --game GAME --installer --appimage-tools DIR
+    <kit>/tools/linux/build_base.sh <folder> check <the AppImage, unpacked>      # nothing newer than the base's glibc
+
+`check` doesn't say that a package starts. **Before a release, start the AppImage itself, not its unpacked folder,**
+hidden on clean copies of Ubuntu 22.04, Debian 12 and Ubuntu 24.04, not in the base, which has every library.
+
+The copies need a screen of their own (Xvfb, `SDL_VIDEO_DRIVER=x11`). A plain start (`--game-dir GAME --save-dir SAVES`, with
+`CHR_DATA_DIR` a scratch folder) must stay up until it is stopped; and the training mission fought to its end:
+
+    SDL_AUDIO_DRIVER=dummy CHR_HIDDEN=1 RE_KIT_TEST=1 CHR_DATA_DIR=DATA <the AppImage> --game-dir GAME --save-dir SAVES \
+      --map 1 --script "KEYS" --fight-state --screenshot FILE.bmp
+
+KEYS is what `chr_script` in `tools/reference/check.py` gives for its `MISSION_CASES` and `MISSION_FULL_CASES`, up to
+`mission_end`; the picture says "You should return to base now."
+
 ## Making a release
 
 1. Choose the version, `chi-vX.Y.Z`, and the commit on main to release.
@@ -269,6 +295,9 @@ a push to main doesn't cancel it.
    the release's dmg on a Mac at the same commit with the signing identity
    (above), with its flat old-name image beside it, then check both with
    `spctl -a -vv -t install` and `xcrun stapler validate`.
+   The Linux artifact is a check too, built on Ubuntu 24.04: in its place, build
+   the release's tarball and AppImage at the same commit, tagged locally, in the
+   Ubuntu 22.04 base ("The Linux release's system"), and start them as it says.
 4. Make the old names' copies, write `SHA256SUMS` over every file, and check
    both names:
    `python3 -I tools/package/old_names.py <folder>`,
